@@ -76,6 +76,23 @@ function getPageDiagnostics(root: ParentNode) {
   };
 }
 
+function appendPagedJSSentinel(container: HTMLElement) {
+  const sentinel = document.createElement('div');
+  sentinel.setAttribute('aria-hidden', 'true');
+  sentinel.setAttribute('data-paged-sentinel', '1');
+  sentinel.style.cssText = 'height:0; overflow:hidden; font-size:0; line-height:0; margin:0; padding:0; border:none;';
+  container.appendChild(sentinel);
+}
+
+function applyRetryPageBreaks(container: HTMLElement) {
+  for (const heading of Array.from(container.querySelectorAll('h2:not([data-paged-retry-break])'))) {
+    const element = heading as HTMLElement;
+    element.setAttribute('data-paged-retry-break', '1');
+    element.style.breakBefore = 'page';
+    element.style.pageBreakBefore = 'always';
+  }
+}
+
 export const useExport = () => {
   const [isExporting, setIsExporting] = useState(false);
 
@@ -337,7 +354,18 @@ export const useExport = () => {
         :is(.prose-preview, .pagedjs_page_content) tr:nth-child(even) td { background-color: ${tableStripe}; }
 
         /* Horizontal Rule */
-        :is(.prose-preview, .pagedjs_page_content) hr { border: none; height: 3px; background: ${accentColor}; margin: 2em 0; border-radius: 2px; opacity: 0.5; }
+        :is(.prose-preview, .pagedjs_page_content) hr {
+          border: none;
+          height: 3px;
+          background: ${accentColor};
+          margin: 2em 0;
+          border-radius: 2px;
+          opacity: 0.5;
+        }
+
+        hr {
+          break-inside: avoid;
+        }
 
         /* Images */
         :is(.prose-preview, .pagedjs_page_content) img { max-width: 100%; height: auto; border-radius: 10px; margin: 1.5em auto; display: block; }
@@ -456,25 +484,54 @@ export const useExport = () => {
       const stylesUrl = URL.createObjectURL(stylesBlob);
 
       try {
-        const contentWrapper = document.createElement('div');
-        contentWrapper.className = 'prose-preview';
-        contentWrapper.innerHTML = processedHtml;
-        contentWrapper.style.cssText = Object.entries(cssVars)
-          .map(([key, val]) => `${key}: ${val}`)
-          .join('; ');
-        contentWrapper.style.width = '100%';
-        contentWrapper.style.maxWidth = `${geometry.contentWidthMm}mm`;
+        const createContentWrapper = () => {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'prose-preview';
+          wrapper.innerHTML = processedHtml;
+          wrapper.style.cssText = Object.entries(cssVars)
+            .map(([key, val]) => `${key}: ${val}`)
+            .join('; ');
+          wrapper.style.width = '100%';
+          wrapper.style.maxWidth = `${geometry.contentWidthMm}mm`;
+          appendPagedJSSentinel(wrapper);
+          return wrapper;
+        };
 
-        const previewer = new Previewer();
-        exportPreviewer = previewer;
-        const flow = await runPagedPreviewWithoutResizeObserver(() =>
-          previewer.preview(contentWrapper, [stylesUrl], hiddenRenderTarget)
-        );
-        debugLog('paged flow summary', {
-          pages: flow?.pages?.length,
-          total: flow?.total,
-          performanceMs: flow?.performance,
-        });
+        const previewContent = async (previewer: any, wrapper: HTMLElement) =>
+          runPagedPreviewWithoutResizeObserver(() =>
+            previewer.preview(wrapper, [stylesUrl], hiddenRenderTarget)
+          );
+
+        let contentWrapper = createContentWrapper();
+        let flow: any;
+
+        try {
+          const previewer = new Previewer();
+          exportPreviewer = previewer;
+          flow = await previewContent(previewer, contentWrapper);
+        } catch (error) {
+          if (
+            error instanceof TypeError &&
+            typeof error.message === 'string' &&
+            error.message.includes('getAttribute')
+          ) {
+            debugLog('PagedJS getAttribute failure during export; retrying with forced page breaks', {
+              message: error.message,
+            });
+            destroyExportPreviewer();
+            if (hiddenRenderTarget) {
+              hiddenRenderTarget.innerHTML = '';
+            }
+
+            contentWrapper = createContentWrapper();
+            applyRetryPageBreaks(contentWrapper);
+            const retryPreviewer = new Previewer();
+            exportPreviewer = retryPreviewer;
+            flow = await previewContent(retryPreviewer, contentWrapper);
+          } else {
+            throw error;
+          }
+        }
 
         exportPagedStyleElements = Array.from(document.querySelectorAll('style[data-pagedjs-inserted-styles]'))
           .filter((styleEl): styleEl is HTMLStyleElement => !preExistingPagedStyles.has(styleEl));
