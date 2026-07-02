@@ -84,6 +84,21 @@ function appendPagedJSSentinel(container: HTMLElement) {
   container.appendChild(sentinel);
 }
 
+function replaceHrsForPagedJS(container: HTMLElement) {
+  for (const hr of Array.from(container.querySelectorAll('hr:not(.print-page-break)'))) {
+    const replacement = document.createElement('div');
+    replacement.className = 'md-hr-block';
+    replacement.setAttribute('aria-hidden', 'true');
+
+    const inner = document.createElement('span');
+    inner.className = 'md-hr-inner';
+    inner.textContent = '\u00A0';
+    replacement.appendChild(inner);
+
+    hr.parentNode?.replaceChild(replacement, hr);
+  }
+}
+
 function applyRetryPageBreaks(container: HTMLElement) {
   for (const heading of Array.from(container.querySelectorAll('h2:not([data-paged-retry-break])'))) {
     const element = heading as HTMLElement;
@@ -150,6 +165,34 @@ export const useExport = () => {
       exportPreviewer = null;
     };
 
+    const patchPagedJSPreviewer = (previewer: any) => {
+      try {
+        const layoutMethod = previewer?.chunker?.layoutMethod;
+        if (!layoutMethod || typeof layoutMethod.createBreakToken !== 'function') {
+          return;
+        }
+
+        const originalCreateBreakToken = layoutMethod.createBreakToken.bind(layoutMethod);
+        layoutMethod.createBreakToken = (overflow: unknown, rendered: unknown, source: unknown) => {
+          try {
+            return originalCreateBreakToken(overflow, rendered, source);
+          } catch (err) {
+            if (
+              err instanceof TypeError &&
+              typeof err.message === 'string' &&
+              err.message.includes('getAttribute')
+            ) {
+              debugLog('PagedJS createBreakToken recovered from getAttribute TypeError', err);
+              return;
+            }
+            throw err;
+          }
+        };
+      } catch (err) {
+        debugLog('Failed to patch PagedJS Previewer at runtime', err);
+      }
+    };
+
     const cleanup = () => {
       destroyExportPreviewer();
 
@@ -172,7 +215,7 @@ export const useExport = () => {
       // Run post-processing on the main thread before building the print document
       // Dynamic import to avoid loading mermaid/katex at module init (breaks tests)
       const { postProcessHtml } = await import('../lib/markdownEngine');
-      const { Previewer } = await import('pagedjs');
+      const { Previewer } = await import('pagedjs/dist/paged.js');
       const tempContainer = document.createElement('div');
       tempContainer.className = 'prose-preview';
       tempContainer.innerHTML = contentHtml;
@@ -354,7 +397,8 @@ export const useExport = () => {
         :is(.prose-preview, .pagedjs_page_content) tr:nth-child(even) td { background-color: ${tableStripe}; }
 
         /* Horizontal Rule */
-        :is(.prose-preview, .pagedjs_page_content) hr {
+        :is(.prose-preview, .pagedjs_page_content) hr,
+        .md-hr-block {
           border: none;
           height: 3px;
           background: ${accentColor};
@@ -363,8 +407,16 @@ export const useExport = () => {
           opacity: 0.5;
         }
 
-        hr {
+        .md-hr-block {
           break-inside: avoid;
+        }
+
+        .md-hr-inner {
+          display: block;
+          height: 0;
+          overflow: hidden;
+          font-size: 0;
+          line-height: 0;
         }
 
         /* Images */
@@ -493,6 +545,7 @@ export const useExport = () => {
             .join('; ');
           wrapper.style.width = '100%';
           wrapper.style.maxWidth = `${geometry.contentWidthMm}mm`;
+          replaceHrsForPagedJS(wrapper);
           appendPagedJSSentinel(wrapper);
           return wrapper;
         };

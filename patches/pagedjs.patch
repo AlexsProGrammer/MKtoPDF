@@ -1,0 +1,36 @@
+diff --git a/dist/paged.js b/dist/paged.js
+index a04c7ce6d78d81485b509cc53a23d8c5926ab3e8..da1209ce48c375786f2bcd6199de49c49448dc29 100644
+--- a/dist/paged.js
++++ b/dist/paged.js
+@@ -636,6 +636,7 @@
+ 	}
+ 
+ 	function findElement(node, doc, forceQuery) {
++		if (!node) { return; }
+ 		const ref = node.getAttribute("data-ref");
+ 		return findRef(ref, doc, forceQuery);
+ 	}
+@@ -1771,6 +1772,7 @@
+ 							prevNode = prevNode.parentElement;
+ 						}
+ 						renderedNode = findElement(prevNode, rendered);
++						if (!renderedNode) { return; }
+ 						// Check if temp is the last rendered node at its level.
+ 						if (!temp.nextSibling) {
+ 							// We need to ensure that the previous sibling of temp is fully rendered.
+@@ -1800,6 +1802,7 @@
+ 						renderedNode = findElement(prevValidNode(container), rendered);
+ 					}
+ 
++					if (!renderedNode) { return; }
+ 					parent = findElement(renderedNode, source);
+ 					index = indexOfTextNode(temp, parent);
+ 					// No seperatation for the first textNode of an element
+@@ -1818,6 +1821,7 @@
+ 					renderedNode = findElement(prevValidNode(container.parentNode), rendered);
+ 				}
+ 
++				if (!renderedNode) { return; }
+ 				parent = findElement(renderedNode, source);
+ 				index = indexOfTextNode(container, parent);
+ 

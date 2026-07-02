@@ -8,6 +8,11 @@ overrides:
   '@codemirror/state': 6.5.4
   '@codemirror/view': 6.39.14
 
+patchedDependencies:
+  pagedjs:
+    hash: e8059bafec9d54bd9dde941c64517f1d864c8db9b91d8cb393faf4edc4070bec
+    path: patches/pagedjs.patch
+
 importers:
 
   .:
@@ -50,7 +55,7 @@ importers:
         version: 10.9.0
       pagedjs:
         specifier: 0.4.3
-        version: 0.4.3
+        version: 0.4.3(patch_hash=e8059bafec9d54bd9dde941c64517f1d864c8db9b91d8cb393faf4edc4070bec)
       react:
         specifier: 18.2.0
         version: 18.2.0
@@ -4329,7 +4334,7 @@ snapshots:
 
   obug@2.1.1: {}
 
-  pagedjs@0.4.3:
+  pagedjs@0.4.3(patch_hash=e8059bafec9d54bd9dde941c64517f1d864c8db9b91d8cb393faf4edc4070bec):
     dependencies:
       '@babel/polyfill': 7.12.1
       '@babel/runtime': 7.28.6

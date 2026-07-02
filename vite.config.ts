@@ -11,9 +11,11 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [react()],
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      }
+      alias: [
+        { find: '@', replacement: path.resolve(__dirname, '.') },
+        { find: /^pagedjs$/, replacement: path.resolve(__dirname, 'node_modules/pagedjs/dist/paged.js') },
+        { find: /^pagedjs\/dist\/paged\.js$/, replacement: path.resolve(__dirname, 'node_modules/pagedjs/dist/paged.js') },
+      ]
     },
     worker: {
       format: 'es',
