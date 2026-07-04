@@ -248,6 +248,8 @@ export const useExport = () => {
       const linkColor = settings.linkColor || accentColor;
       const codeBg = settings.codeBgColor || '#f6f8fa';
       const codeTextColor = settings.codeTextColor || 'inherit';
+      const codeWhiteSpace = settings.codeBlockWrap ? 'pre-wrap' : 'pre';
+      const codeGutterFontSize = `calc(${fontSize} * 0.9)`;
       const calloutTextColor = settings.calloutTextColor || '#475569';
       const pAlign = settings.paragraphAlign || 'left';
       const bgColor = settings.backgroundColor || '#ffffff';
@@ -385,8 +387,14 @@ export const useExport = () => {
 
         /* Code */
         :is(.prose-preview, .pagedjs_page_content) code { background-color: ${codeBg}; color: ${codeTextColor}; padding: 0.15em 0.4em; border-radius: 5px; font-family: 'Fira Code', 'JetBrains Mono', ui-monospace, monospace; font-size: 0.875em; border: 1px solid #e2e8f0; }
-        :is(.prose-preview, .pagedjs_page_content) pre { background-color: ${codeBg}; padding: 1em 1.25em; border-radius: 10px; overflow-x: auto; margin-bottom: 1.25em; border: 1px solid #e2e8f0; }
-        :is(.prose-preview, .pagedjs_page_content) pre code { background-color: transparent; padding: 0; border: none; font-size: 0.9em; }
+        :is(.prose-preview, .pagedjs_page_content) pre { background-color: ${codeBg}; padding: 1em 1.25em; border-radius: 10px; overflow-x: auto; margin-bottom: 1.25em; border: 1px solid #e2e8f0; white-space: ${codeWhiteSpace}; word-break: break-word; overflow-wrap: anywhere; }
+        :is(.prose-preview, .pagedjs_page_content) pre code { background-color: transparent; padding: 0; border: none; font-size: 0.9em; white-space: inherit; }
+
+        .code-block-wrapper { position: relative; margin-bottom: 1.25em; break-inside: auto; page-break-inside: auto; }
+        .code-block-wrapper.has-line-numbers pre code { display: block; }
+        .code-block-wrapper.has-line-numbers .code-line { display: block; position: relative; min-height: calc(1em * ${lineHeight}); padding-left: var(--code-gutter-width, 3ch); }
+        .code-block-wrapper.has-line-numbers .code-line::before { content: attr(data-line); position: absolute; top: 0; left: 0; width: calc(var(--code-gutter-width, 3ch) - 0.75em); text-align: right; color: #94a3b8; font-size: ${codeGutterFontSize}; user-select: none; }
+        .code-block-wrapper.has-line-numbers .code-line::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--code-gutter-width, 3ch) - 0.5em); width: 1px; background: #e2e8f0; }
 
         /* Tables */
         :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; overflow: hidden; border: 1px solid ${tableBorder}; }
@@ -461,8 +469,10 @@ export const useExport = () => {
           margin: -1px !important;
         }
 
-        /* Print avoidance */
-        pre, blockquote { page-break-inside: avoid; }
+        /* Print avoidance. Note: pre is intentionally NOT included here —
+           forcing "avoid" on a code block taller than one page causes
+           PagedJS to hang retrying an impossible layout constraint. */
+        blockquote { page-break-inside: avoid; }
         h1, h2, h3 { page-break-after: avoid; }
       `;
 

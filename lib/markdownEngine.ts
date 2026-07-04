@@ -304,41 +304,154 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
 }
 
 /**
+ * Splits the contents of a <code> element into one block-level line per
+ * source line, preserving nested syntax-highlighting elements (e.g.
+ * rehype-highlight/hljs spans) even when they span multiple raw lines
+ * (like a multi-line comment). Each line becomes a
+ * <span class="code-line" data-line="N"> so a CSS ::before can render the
+ * line number pinned to that line's own box. Keeping the number and its
+ * code as the same DOM node guarantees they can never separate or
+ * misalign — including across print/PDF page breaks, where a synced
+ * separate gutter column is not reliably supported by the PagedJS polyfill.
+ *
+ * @param code The <code> element whose contents should be split into lines
+ * @returns The number of lines produced
+ */
+function splitCodeIntoLines(code: HTMLElement): number {
+  const originalChildren = Array.from(code.childNodes);
+  const lines: HTMLElement[] = [];
+
+  const createLine = (): HTMLElement => {
+    const line = document.createElement('span');
+    line.className = 'code-line';
+    line.setAttribute('data-line', String(lines.length + 1));
+    lines.push(line);
+    return line;
+  };
+
+  let currentLine = createLine();
+
+  // Stack of currently-open ancestor clones, mirroring the original
+  // nesting. If a highlighted span crosses a line break, a matching clone
+  // is re-opened on the new line so its styling continues seamlessly.
+  type OpenAncestor = { original: Element; clone: HTMLElement };
+  let openAncestors: OpenAncestor[] = [];
+
+  const cloneShallow = (el: Element): HTMLElement => {
+    const clone = document.createElement(el.tagName);
+    for (const attr of Array.from(el.attributes)) {
+      clone.setAttribute(attr.name, attr.value);
+    }
+    return clone;
+  };
+
+  const currentAppendTarget = (): HTMLElement =>
+    openAncestors.length > 0 ? openAncestors[openAncestors.length - 1].clone : currentLine;
+
+  const startNewLine = () => {
+    currentLine = createLine();
+    let parent: HTMLElement = currentLine;
+    const reopened: OpenAncestor[] = [];
+    for (const ancestor of openAncestors) {
+      const clone = cloneShallow(ancestor.original);
+      parent.appendChild(clone);
+      reopened.push({ original: ancestor.original, clone });
+      parent = clone;
+    }
+    openAncestors = reopened;
+  };
+
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent ?? '';
+      const parts = text.split('\n');
+      parts.forEach((part, idx) => {
+        if (part.length > 0) {
+          currentAppendTarget().appendChild(document.createTextNode(part));
+        }
+        if (idx < parts.length - 1) {
+          startNewLine();
+        }
+      });
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+    const el = node as Element;
+    const clone = cloneShallow(el);
+    currentAppendTarget().appendChild(clone);
+    openAncestors.push({ original: el, clone });
+    Array.from(el.childNodes).forEach(walk);
+    openAncestors.pop();
+  };
+
+  originalChildren.forEach(walk);
+
+  // A single trailing newline in the source produces one trailing empty
+  // line — drop it so line count matches the original source lines.
+  if (lines.length > 1 && !lines[lines.length - 1].textContent) {
+    lines.pop();
+  }
+
+  code.innerHTML = '';
+  lines.forEach(line => code.appendChild(line));
+  return lines.length;
+}
+
+/**
  * Adds language labels to code blocks that have a specified language.
  * Wraps <pre><code class="language-xxx"> blocks in a container with a label.
  * Skips mermaid and math blocks.
  * 
  * @param container The DOM element to process
  */
-export function addCodeLanguageLabels(container: HTMLElement): void {
-  const codeBlocks = container.querySelectorAll('pre > code[class*="language-"]');
+export function addCodeLanguageLabels(container: HTMLElement, settings?: StyleSettings): void {
+  const codeBlocks = container.querySelectorAll('pre > code');
 
   codeBlocks.forEach((code) => {
     const pre = code.parentElement;
     if (!pre || pre.tagName !== 'PRE') return;
 
-    // Extract language from class
     const classMatch = code.className.match(/language-(\S+)/);
-    if (!classMatch) return;
-
-    const lang = classMatch[1];
+    const lang = classMatch?.[1];
 
     // Skip mermaid and math blocks (they are handled separately)
-    if (lang === 'mermaid' || lang.startsWith('math')) return;
+    if (lang === 'mermaid' || lang?.startsWith('math')) return;
+
+    const lineNumbersEnabled = settings?.codeBlockLineNumbers ?? false;
+    const needsWrapper = Boolean(lang || lineNumbersEnabled);
+    if (!needsWrapper) return;
 
     // Create wrapper
     const wrapper = document.createElement('div');
     wrapper.className = 'code-block-wrapper';
+    if (lineNumbersEnabled) {
+      wrapper.classList.add('has-line-numbers');
+    }
+    if (lang) {
+      wrapper.classList.add('has-language-label');
+    }
 
-    // Create label
-    const label = document.createElement('span');
-    label.className = 'code-language-label';
-    label.textContent = lang;
+    // Create label if the block has a language
+    if (lang) {
+      const label = document.createElement('span');
+      label.className = 'code-language-label';
+      label.textContent = lang;
+      wrapper.appendChild(label);
+    }
 
-    // Wrap the pre element
     pre.parentNode?.insertBefore(wrapper, pre);
-    wrapper.appendChild(label);
     wrapper.appendChild(pre);
+
+    // Split into per-line blocks so line numbers stay permanently attached
+    // to their code (see splitCodeIntoLines for why this replaces a
+    // separate synced gutter column).
+    if (lineNumbersEnabled) {
+      const lineCount = splitCodeIntoLines(code as HTMLElement);
+      const digits = String(lineCount).length;
+      (pre as HTMLElement).style.setProperty('--code-gutter-width', `calc(${digits}ch + 1.25em)`);
+    }
   });
 }
 
@@ -350,10 +463,13 @@ export function addCodeLanguageLabels(container: HTMLElement): void {
  * @param container The DOM element containing the rendered HTML
  * @param settings Optional style settings
  */
-export async function postProcessHtml(container: HTMLElement, settings?: StyleSettings): Promise<void> {
+export async function postProcessHtml(
+  container: HTMLElement,
+  settings?: StyleSettings
+): Promise<void> {
   // Order matters: callouts first (transform blockquotes), then mermaid, then code labels, then math
   transformCallouts(container, settings);
   await renderMermaidDiagrams(container);
-  addCodeLanguageLabels(container);
+  addCodeLanguageLabels(container, settings);
   renderMathInContainer(container);
 }

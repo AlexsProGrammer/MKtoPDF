@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, RotateCcw, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3 } from 'lucide-react';
+import { X, RotateCcw, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
 import { StyleSettings, DEFAULT_STYLE_SETTINGS, CALLOUT_TYPES, CustomFont } from '../lib/styleSettings';
 import clsx from 'clsx';
 
@@ -10,11 +10,12 @@ interface StylesModalProps {
     onSettingsChange: (settings: StyleSettings) => void;
 }
 
-type TabId = 'typography' | 'colors' | 'callouts' | 'layout' | 'export' | 'worksheet';
+type TabId = 'typography' | 'colors' | 'codeblocks' | 'callouts' | 'layout' | 'export' | 'worksheet';
 
 const TABS: { id: TabId; label: string; icon: React.FC<any> }[] = [
     { id: 'typography', label: 'Typography', icon: Type },
     { id: 'colors', label: 'Colors', icon: Palette },
+    { id: 'codeblocks', label: 'Code Blocks', icon: Code2 },
     { id: 'callouts', label: 'Callouts', icon: MessageSquare },
     { id: 'layout', label: 'Layout', icon: Layout },
     { id: 'export', label: 'Header & Footer', icon: FileText },
@@ -145,7 +146,7 @@ const FontDropdown: React.FC<{
 // Reset-confirm modal
 // ---------------------------------------------------------------------------
 
-type ResetSectionId = 'typography' | 'colors' | 'callouts' | 'layout' | 'headerFooter' | 'customFonts' | 'worksheet';
+type ResetSectionId = 'typography' | 'colors' | 'callouts' | 'layout' | 'headerFooter' | 'customFonts' | 'worksheet' | 'codeBlocks';
 
 const RESET_SECTIONS: { id: ResetSectionId; label: string; desc: string }[] = [
     { id: 'typography',   label: 'Typography',     desc: 'Fonts, font size, line height' },
@@ -155,6 +156,7 @@ const RESET_SECTIONS: { id: ResetSectionId; label: string; desc: string }[] = [
     { id: 'headerFooter', label: 'Header & Footer', desc: 'Header/footer content and color' },
     { id: 'customFonts',  label: 'Custom Fonts',    desc: 'Remove all uploaded custom fonts' },
     { id: 'worksheet',    label: 'Worksheet',        desc: 'Worksheet element sizes, border and colors' },
+    { id: 'codeBlocks',   label: 'Code Blocks',     desc: 'Code block wrap and line number display' },
 ];
 
 function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>): StyleSettings {
@@ -205,6 +207,10 @@ function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>
         next.worksheetLineColor = d.worksheetLineColor;
         next.worksheetGridColor = d.worksheetGridColor;
         next.worksheetBorderColor = d.worksheetBorderColor;
+    }
+    if (sections.has('codeBlocks')) {
+        next.codeBlockWrap = d.codeBlockWrap;
+        next.codeBlockLineNumbers = d.codeBlockLineNumbers;
     }
     return next;
 }
@@ -727,6 +733,46 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     ))}
                                 </div>
                             </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'codeblocks' && (
+                        <div className="space-y-4">
+                            <div className="flex items-start gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                                <div className="min-w-[2rem] mt-0.5 text-indigo-600">
+                                    <Code2 size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900">Code Block Behavior</h3>
+                                    <p className="text-xs text-gray-500">Control wrapping and line numbers for fenced code blocks.</p>
+                                </div>
+                            </div>
+
+                            <label className="flex items-center justify-between gap-3 p-4 bg-white border border-gray-200 rounded-2xl">
+                                <div>
+                                    <p className="text-sm font-medium text-gray-800">Wrap long lines in code blocks</p>
+                                    <p className="text-xs text-gray-500">Wrap overflowing code so long lines stay readable in preview and print.</p>
+                                </div>
+                                <input
+                                    type="checkbox"
+                                    checked={localSettings.codeBlockWrap}
+                                    onChange={(e) => update({ codeBlockWrap: e.target.checked })}
+                                    className="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                            </label>
+
+                            <label className="flex items-center justify-between gap-3 p-4 bg-white border border-gray-200 rounded-2xl">
+                                <div>
+                                    <p className="text-sm font-medium text-gray-800">Show line numbers in code blocks</p>
+                                    <p className="text-xs text-gray-500">Display line numbers beside code fences in preview and export.</p>
+                                </div>
+                                <input
+                                    type="checkbox"
+                                    checked={localSettings.codeBlockLineNumbers}
+                                    onChange={(e) => update({ codeBlockLineNumbers: e.target.checked })}
+                                    className="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                            </label>
                         </div>
                     )}
 

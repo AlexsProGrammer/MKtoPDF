@@ -26,6 +26,8 @@ export interface StyleSettings {
     backgroundColor: string;
     codeBgColor: string;
     codeTextColor: string;
+    codeBlockWrap: boolean;
+    codeBlockLineNumbers: boolean;
 
     // Table colors
     tableBorderColor: string;
@@ -82,6 +84,8 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     backgroundColor: '#ffffff',
     codeBgColor: '#f6f8fa',
     codeTextColor: '',
+    codeBlockWrap: true,
+    codeBlockLineNumbers: false,
     tableBorderColor: '#e2e8f0',
     tableHeaderBg: '#f1f5f9',
     tableHeaderColor: '#475569',
@@ -162,6 +166,7 @@ export function stylesToCSSVars(settings: StyleSettings): Record<string, string>
         '--md-bg-color': settings.backgroundColor,
         '--md-code-bg': settings.codeBgColor,
         '--md-code-color': settings.codeTextColor || 'inherit',
+        '--md-code-white-space': settings.codeBlockWrap ? 'pre-wrap' : 'pre',
         '--md-link-color': settings.linkColor || settings.accentColor,
         '--md-callout-text-color': settings.calloutTextColor || '#475569',
         '--md-table-border': settings.tableBorderColor || '#e2e8f0',

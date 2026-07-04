@@ -221,6 +221,9 @@
         overflow-x: auto;
         margin-bottom: 1.25em;
         border: 1px solid #e2e8f0;
+        white-space: var(--md-code-white-space, pre-wrap);
+        word-break: break-word;
+        overflow-wrap: anywhere;
       }
 
       .prose-preview pre code {
@@ -228,6 +231,56 @@
         padding: 0;
         border: none;
         font-size: 0.9em;
+        white-space: inherit;
+      }
+
+      .code-block-wrapper {
+        position: relative;
+        margin-bottom: 1.25em;
+        /* Long code blocks must be allowed to break across pages — forcing
+           "avoid" on a block taller than one page causes PagedJS to hang
+           while repeatedly retrying an impossible constraint. */
+        break-inside: auto;
+        page-break-inside: auto;
+      }
+
+      /* Line numbers are rendered inline per source line (see .code-line
+         below) instead of a separate synced gutter column, since a
+         separate column is not reliably kept in sync by PagedJS when a
+         code block is split across print/PDF pages. */
+      .code-block-wrapper.has-line-numbers pre code {
+        display: block;
+      }
+
+      .code-block-wrapper.has-line-numbers .code-line {
+        display: block;
+        position: relative;
+        /* The line number is absolutely positioned (out of flow), so a truly
+           blank source line has no other in-flow content to establish a
+           height — without this, blank lines collapse to 0px and vanish. */
+        min-height: calc(1em * var(--md-line-height, 1.6));
+        padding-left: var(--code-gutter-width, 3ch);
+      }
+
+      .code-block-wrapper.has-line-numbers .code-line::before {
+        content: attr(data-line);
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: calc(var(--code-gutter-width, 3ch) - 0.75em);
+        text-align: right;
+        color: #94a3b8;
+        user-select: none;
+      }
+
+      .code-block-wrapper.has-line-numbers .code-line::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(var(--code-gutter-width, 3ch) - 0.5em);
+        width: 1px;
+        background: #e2e8f0;
       }
 
       /* ===========================
