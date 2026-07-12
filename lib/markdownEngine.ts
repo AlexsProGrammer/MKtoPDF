@@ -456,6 +456,109 @@ export function addCodeLanguageLabels(container: HTMLElement, settings?: StyleSe
 }
 
 /**
+ * Restructures every `<table>`'s `<tbody>` so that each row (`<tr>`) is
+ * wrapped in its own single-row `<tbody>` element.
+ *
+ * Why: PagedJS 0.4.3's pagination algorithm (`findOverflow` in
+ * node_modules/pagedjs/dist/paged.js) only honors `break-inside: avoid` when
+ * it is set on the immediate parent of an overflowing row, and only if that
+ * parent's tag name is `TBODY` or `THEAD` — it never checks the `<tr>`
+ * element's own computed style. Because remark-gfm emits a single `<tbody>`
+ * wrapping ALL rows, a `tr { break-inside: avoid }` rule has no effect
+ * (rows get split mid-content at the page boundary), while a
+ * `tbody { break-inside: avoid }` rule would treat the entire remaining
+ * table as one atomic block (forcing it whole onto the next page).
+ *
+ * Giving each row its own `<tbody>` makes `tbody { break-inside: avoid }`
+ * apply per-row: PagedJS can still split the table between these
+ * single-row tbodies, but never in the middle of one.
+ *
+ * `<thead>`/`<tfoot>` are left untouched.
+ *
+ * @param container The DOM element containing the rendered HTML
+ */
+export function normalizeTablesForPagination(container: HTMLElement): void {
+  const tables = container.querySelectorAll('table');
+
+  tables.forEach((table) => {
+    const tbodies = Array.from(table.querySelectorAll(':scope > tbody'));
+
+    tbodies.forEach((tbody) => {
+      const rows = Array.from(tbody.querySelectorAll(':scope > tr'));
+      if (rows.length <= 1) {
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      rows.forEach((row) => {
+        const rowTbody = document.createElement('tbody');
+        rowTbody.appendChild(row);
+        fragment.appendChild(rowTbody);
+      });
+
+      tbody.replaceWith(fragment);
+    });
+  });
+}
+
+/**
+ * Converts `<br>`-separated content inside table cells (`<td>`/`<th>`) into
+ * separate block-level "line" elements, removing the `<br>` tags.
+ *
+ * Why: bare `<br>` elements have unreliable/degenerate bounding boxes for
+ * geometric layout measurement (PagedJS determines page-break points by
+ * walking every node and calling `getBoundingClientRect()`). A table cell
+ * with several `<br>`-separated lines (e.g. multiple inline `<code>` spans)
+ * is exactly the kind of tall, fragile cell that can cause PagedJS to
+ * misjudge where a row overflows, leading to partially-rendered rows
+ * (missing columns/borders) when that row lands near a page boundary.
+ *
+ * Wrapping each line in its own `<span style="display:block">` produces the
+ * same visual line breaks as `<br>` while giving PagedJS well-defined block
+ * boxes to measure instead.
+ *
+ * @param container The DOM element containing the rendered HTML
+ */
+export function normalizeTableCellLineBreaks(container: HTMLElement): void {
+  const cells = container.querySelectorAll('td, th');
+
+  cells.forEach((cell) => {
+    if (!cell.querySelector('br')) {
+      return;
+    }
+
+    const lines: ChildNode[][] = [[]];
+    Array.from(cell.childNodes).forEach((child) => {
+      if (child.nodeName === 'BR') {
+        lines.push([]);
+      } else {
+        lines[lines.length - 1].push(child);
+      }
+    });
+
+    // Drop a trailing empty line caused by a trailing <br>.
+    while (lines.length > 1 && lines[lines.length - 1].length === 0) {
+      lines.pop();
+    }
+
+    if (lines.length <= 1) {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    lines.forEach((lineNodes) => {
+      const line = document.createElement('span');
+      line.className = 'md-table-cell-line';
+      lineNodes.forEach((node) => line.appendChild(node));
+      fragment.appendChild(line);
+    });
+
+    cell.innerHTML = '';
+    cell.appendChild(fragment);
+  });
+}
+
+/**
  * Full post-processing pipeline for rendered HTML.
  * Runs all DOM transformations: callouts, mermaid, code labels, math.
  * Call this after setting innerHTML on the preview container.
@@ -467,7 +570,11 @@ export async function postProcessHtml(
   container: HTMLElement,
   settings?: StyleSettings
 ): Promise<void> {
-  // Order matters: callouts first (transform blockquotes), then mermaid, then code labels, then math
+  // Order matters: table normalization first (structural, independent of
+  // other transforms), then callouts (transform blockquotes), then mermaid,
+  // then code labels, then math.
+  normalizeTablesForPagination(container);
+  normalizeTableCellLineBreaks(container);
   transformCallouts(container, settings);
   await renderMermaidDiagrams(container);
   addCodeLanguageLabels(container, settings);

@@ -216,6 +216,8 @@ export const useExport = () => {
       // Dynamic import to avoid loading mermaid/katex at module init (breaks tests)
       const { postProcessHtml } = await import('../lib/markdownEngine');
       const { Previewer } = await import('pagedjs/dist/paged.js');
+      const { ensureTableHeaderRepeatHandlerRegistered } = await import('../lib/pagedTableHeaderHandler');
+      await ensureTableHeaderRepeatHandlerRegistered();
       const tempContainer = document.createElement('div');
       tempContainer.className = 'prose-preview';
       tempContainer.innerHTML = contentHtml;
@@ -397,12 +399,19 @@ export const useExport = () => {
         .code-block-wrapper.has-line-numbers .code-line::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--code-gutter-width, 3ch) - 0.5em); width: 1px; background: #e2e8f0; }
 
         /* Tables */
-        :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; overflow: hidden; border: 1px solid ${tableBorder}; }
+        :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; border: 1px solid ${tableBorder}; break-inside: auto; page-break-inside: auto; }
         :is(.prose-preview, .pagedjs_page_content) th, :is(.prose-preview, .pagedjs_page_content) td { border-bottom: 1px solid ${tableBorder}; border-right: 1px solid ${tableBorder}; padding: 10px 14px; text-align: left; }
         :is(.prose-preview, .pagedjs_page_content) th:last-child, :is(.prose-preview, .pagedjs_page_content) td:last-child { border-right: none; }
-        :is(.prose-preview, .pagedjs_page_content) tr:last-child td { border-bottom: none; }
+        /* NOTE: PagedJS's NthOfType CSS handler naively splits selectors on "," without
+           tracking parenthesis depth, so any selector combining :is(...) with
+           :nth-of-type()/:last-of-type()/:first-of-type() crashes its CSS parser.
+           These two rules must stay fully spelled out (no :is()). */
+        .prose-preview tbody:last-of-type td, .pagedjs_page_content tbody:last-of-type td { border-bottom: none; }
+        :is(.prose-preview, .pagedjs_page_content) tbody, :is(.prose-preview, .pagedjs_page_content) thead { break-inside: avoid; page-break-inside: avoid; }
         :is(.prose-preview, .pagedjs_page_content) th { background: ${tableHeaderBg}; font-weight: 600; font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.03em; color: ${tableHeaderColor}; }
-        :is(.prose-preview, .pagedjs_page_content) tr:nth-child(even) td { background-color: ${tableStripe}; }
+        .prose-preview tbody:nth-of-type(even) td, .pagedjs_page_content tbody:nth-of-type(even) td { background-color: ${tableStripe}; }
+        :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line { display: block; }
+        :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line:not(:last-child) { margin-bottom: 0.35em; }
 
         /* Horizontal Rule */
         :is(.prose-preview, .pagedjs_page_content) hr,
@@ -570,6 +579,7 @@ export const useExport = () => {
 
         try {
           const previewer = new Previewer();
+          patchPagedJSPreviewer(previewer);
           exportPreviewer = previewer;
           flow = await previewContent(previewer, contentWrapper);
         } catch (error) {
@@ -589,6 +599,7 @@ export const useExport = () => {
             contentWrapper = createContentWrapper();
             applyRetryPageBreaks(contentWrapper);
             const retryPreviewer = new Previewer();
+            patchPagedJSPreviewer(retryPreviewer);
             exportPreviewer = retryPreviewer;
             flow = await previewContent(retryPreviewer, contentWrapper);
           } else {

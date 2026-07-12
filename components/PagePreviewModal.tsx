@@ -4,6 +4,7 @@ import { StyleSettings, stylesToCSSVars, DEFAULT_STYLE_SETTINGS, buildFontFaceRu
 import { buildPageRules, hasCustomHeaderFooter } from '../lib/headerFooter';
 import { postProcessHtml } from '../lib/markdownEngine';
 import { Previewer } from 'pagedjs';
+import { ensureTableHeaderRepeatHandlerRegistered } from '../lib/pagedTableHeaderHandler';
 import { replaceInternalImageSources } from '../lib/sessionImages';
 
 const A4_DIMENSIONS_MM = {
@@ -112,6 +113,43 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
     previewerRef.current = null;
   };
 
+  const patchPagedJSPreviewer = (previewer: any) => {
+    try {
+      const layoutMethod = previewer?.chunker?.layoutMethod;
+      if (!layoutMethod || typeof layoutMethod.createBreakToken !== 'function') {
+        return;
+      }
+
+      const originalCreateBreakToken = layoutMethod.createBreakToken.bind(layoutMethod);
+      layoutMethod.createBreakToken = (overflow: unknown, rendered: unknown, source: unknown) => {
+        try {
+          return originalCreateBreakToken(overflow, rendered, source);
+        } catch (err) {
+          if (
+            err instanceof TypeError &&
+            typeof err.message === 'string' &&
+            err.message.includes('getAttribute')
+          ) {
+            debugLog('PagedJS createBreakToken recovered from getAttribute TypeError', err);
+            return;
+          }
+          throw err;
+        }
+      };
+    } catch (err) {
+      debugLog('Failed to patch PagedJS Previewer at runtime', err);
+    }
+  };
+
+  const applyRetryPageBreaks = (container: HTMLElement) => {
+    for (const heading of Array.from(container.querySelectorAll('h2:not([data-paged-retry-break])'))) {
+      const element = heading as HTMLElement;
+      element.setAttribute('data-paged-retry-break', '1');
+      element.style.breakBefore = 'page';
+      element.style.pageBreakBefore = 'always';
+    }
+  };
+
   // Sync orientation when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -157,7 +195,9 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
     const runId = ++renderRunIdRef.current;
 
     destroyPreviewer('before-new-render');
-    
+
+    await ensureTableHeaderRepeatHandlerRegistered();
+
     setIsRendering(true);
     
     // Clear previous content
@@ -285,12 +325,19 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
 
       /* Tables */
-      :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--md-table-border, #e2e8f0); }
+      :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; border: 1px solid var(--md-table-border, #e2e8f0); break-inside: auto; page-break-inside: auto; }
       :is(.prose-preview, .pagedjs_page_content) th, :is(.prose-preview, .pagedjs_page_content) td { border-bottom: 1px solid var(--md-table-border, #e2e8f0); border-right: 1px solid var(--md-table-border, #e2e8f0); padding: 10px 14px; text-align: left; }
       :is(.prose-preview, .pagedjs_page_content) th:last-child, :is(.prose-preview, .pagedjs_page_content) td:last-child { border-right: none; }
-      :is(.prose-preview, .pagedjs_page_content) tr:last-child td { border-bottom: none; }
+      /* NOTE: PagedJS's NthOfType CSS handler naively splits selectors on ","
+         without tracking parenthesis depth, so any selector combining :is(...)
+         with :nth-of-type()/:last-of-type()/:first-of-type() crashes its CSS
+         parser. These two rules must stay fully spelled out (no :is()). */
+      .prose-preview tbody:last-of-type td, .pagedjs_page_content tbody:last-of-type td { border-bottom: none; }
+      :is(.prose-preview, .pagedjs_page_content) tbody, :is(.prose-preview, .pagedjs_page_content) thead { break-inside: avoid; page-break-inside: avoid; }
       :is(.prose-preview, .pagedjs_page_content) th { background: var(--md-table-header-bg, #f1f5f9); font-weight: 600; font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.03em; color: var(--md-table-header-color, #475569); }
-      :is(.prose-preview, .pagedjs_page_content) tr:nth-child(even) td { background-color: var(--md-table-stripe-bg, #fafbfc); }
+      .prose-preview tbody:nth-of-type(even) td, .pagedjs_page_content tbody:nth-of-type(even) td { background-color: var(--md-table-stripe-bg, #fafbfc); }
+      :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line { display: block; }
+      :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line:not(:last-child) { margin-bottom: 0.35em; }
 
       /* Horizontal Rule */
       :is(.prose-preview, .pagedjs_page_content) hr { border: none; height: 3px; background: var(--md-accent-color, #4f46e5); margin: 2em 0; border-radius: 2px; opacity: 0.5; }
@@ -357,15 +404,49 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
     // Create a fresh Previewer each time
     try {
       const previewer = new Previewer();
+      patchPagedJSPreviewer(previewer);
       previewerRef.current = previewer;
 
-      const flow = await runPagedPreviewWithoutResizeObserver(() =>
-        previewer.preview(
-          contentWrapper,
-          [stylesUrl],
-          containerRef.current!
-        )
-      );
+      let flow;
+      try {
+        flow = await runPagedPreviewWithoutResizeObserver(() =>
+          previewer.preview(
+            contentWrapper,
+            [stylesUrl],
+            containerRef.current!
+          )
+        );
+      } catch (previewError) {
+        if (
+          previewError instanceof TypeError &&
+          typeof previewError.message === 'string' &&
+          previewError.message.includes('getAttribute')
+        ) {
+          debugLog('PagedJS getAttribute failure during preview; retrying with forced page breaks', {
+            message: previewError.message,
+          });
+
+          destroyPreviewer('preview-retry-getattribute');
+          if (containerRef.current) {
+            containerRef.current.innerHTML = '';
+          }
+
+          const retryWrapper = contentWrapper.cloneNode(true) as HTMLElement;
+          applyRetryPageBreaks(retryWrapper);
+          const retryPreviewer = new Previewer();
+          patchPagedJSPreviewer(retryPreviewer);
+          previewerRef.current = retryPreviewer;
+          flow = await runPagedPreviewWithoutResizeObserver(() =>
+            retryPreviewer.preview(
+              retryWrapper,
+              [stylesUrl],
+              containerRef.current!
+            )
+          );
+        } else {
+          throw previewError;
+        }
+      }
 
       if (runId !== renderRunIdRef.current) {
         URL.revokeObjectURL(stylesUrl);

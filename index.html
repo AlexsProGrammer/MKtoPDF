@@ -310,8 +310,12 @@
         border-right: none;
       }
 
-      /* Remove bottom border on last row to prevent doubling */
-      .prose-preview tr:last-child td {
+      /* Remove bottom border on last row to prevent doubling.
+         NOTE: rows are restructured into one <tbody> per row (see
+         normalizeTablesForPagination in lib/markdownEngine.ts, needed for
+         correct PagedJS print/export pagination), so target the last
+         tbody rather than tr:last-child. */
+      .prose-preview tbody:last-of-type td {
         border-bottom: none;
       }
 
@@ -324,12 +328,22 @@
         color: var(--md-table-header-color, #475569);
       }
 
-      .prose-preview tr:nth-child(even) td {
+      .prose-preview tbody:nth-of-type(even) td {
         background-color: var(--md-table-stripe-bg, #fafbfc);
       }
 
       .prose-preview tr:hover td {
         background-color: var(--md-table-stripe-bg, #fafbfc);
+      }
+
+      /* Block-level replacement for <br>-separated lines inside table cells
+         (see normalizeTableCellLineBreaks in lib/markdownEngine.ts). */
+      .prose-preview .md-table-cell-line {
+        display: block;
+      }
+
+      .prose-preview .md-table-cell-line:not(:last-child) {
+        margin-bottom: 0.35em;
       }
 
       /* ===========================
