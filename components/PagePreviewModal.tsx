@@ -5,6 +5,7 @@ import { buildPageRules, hasCustomHeaderFooter } from '../lib/headerFooter';
 import { postProcessHtml } from '../lib/markdownEngine';
 import { Previewer } from 'pagedjs';
 import { ensureTableHeaderRepeatHandlerRegistered } from '../lib/pagedTableHeaderHandler';
+import { ensureTableFillHandlerRegistered } from '../lib/pagedTableFillHandler';
 import { replaceInternalImageSources } from '../lib/sessionImages';
 
 const A4_DIMENSIONS_MM = {
@@ -197,6 +198,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
     destroyPreviewer('before-new-render');
 
     await ensureTableHeaderRepeatHandlerRegistered();
+    await ensureTableFillHandlerRegistered();
 
     setIsRendering(true);
     
@@ -333,7 +335,14 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
          with :nth-of-type()/:last-of-type()/:first-of-type() crashes its CSS
          parser. These two rules must stay fully spelled out (no :is()). */
       .prose-preview tbody:last-of-type td, .pagedjs_page_content tbody:last-of-type td { border-bottom: none; }
-      :is(.prose-preview, .pagedjs_page_content) tbody, :is(.prose-preview, .pagedjs_page_content) thead { break-inside: avoid; page-break-inside: avoid; }
+      /* NOTE: break-inside: avoid is intentionally NOT set on tbody/thead here.
+         Row cohesion (never splitting a row's cells mid-content) and table
+         fill/threshold behavior are handled entirely by the custom PagedJS
+         onOverflow hook in lib/pagedTableFillHandler.ts — PagedJS's native
+         break-inside:avoid handling has a bug where its overflow walker
+         skips past avoid-marked elements even when THEY are the ones
+         overflowing, which caused whole tables to be pushed to the next
+         page instead of splitting at the correct row. */
       :is(.prose-preview, .pagedjs_page_content) th { background: var(--md-table-header-bg, #f1f5f9); font-weight: 600; font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.03em; color: var(--md-table-header-color, #475569); }
       .prose-preview tbody:nth-of-type(even) td, .pagedjs_page_content tbody:nth-of-type(even) td { background-color: var(--md-table-stripe-bg, #fafbfc); }
       :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line { display: block; }
