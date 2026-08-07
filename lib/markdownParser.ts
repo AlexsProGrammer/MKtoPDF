@@ -2,6 +2,8 @@
  * Transforms Markdown to raw HTML string.
  * This function runs in a Worker (no DOM). KaTeX rendering is deferred to the main thread.
  * 
+ * Supports mixed Markdown + HTML: markdown syntax inside HTML tags is properly rendered.
+ * 
  * @param content Raw markdown string
  * @returns Promise that resolves to raw HTML string
  */
@@ -17,7 +19,15 @@ export async function parseMarkdown(content: string): Promise<string> {
         const { default: rehypeRaw } = await import('rehype-raw');
         const { default: rehypeHighlight } = await import('rehype-highlight');
         const { default: rehypeStringify } = await import('rehype-stringify');
+        const { extractAndProtectHtml } = await import('./markdownPreprocess');
 
+        // 1. Extract raw HTML tags and replace with text markers
+        //    For paired tags: MKTOPDF_OPEN_N content MKTOPDF_CLOSE_N
+        //    For self-closing tags: MKTOPDF_TAG_N
+        //    This allows markdown syntax inside HTML tags to be properly processed.
+        const { markdown: cleanMarkdown, htmlMap } = extractAndProtectHtml(content);
+
+        // 2. Process the cleaned markdown through the remark/rehype pipeline
         const file = await unified()
             .use(remarkParse)
             .use(remarkGfm)
@@ -28,9 +38,20 @@ export async function parseMarkdown(content: string): Promise<string> {
             .use(rehypeHighlight, { ignoreMissing: true, plainText: ['mermaid', 'math'] } as any)
             // NOTE: rehype-katex removed — it requires DOM. KaTeX renders on main thread.
             .use(rehypeStringify)
-            .process(content);
+            .process(cleanMarkdown);
 
-        return String(file);
+        let htmlOutput = String(file);
+
+        // 3. Restore HTML tags from text markers
+        //    Zero-padded 6-digit counter prevents marker prefix collision (e.g., HTMLTAG000001)
+        //    Negative lookahead (?!\d) as defense-in-depth against partial matches
+        htmlMap.forEach((htmlContent, marker) => {
+            const escapedMarker = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            // (?!\d) prevents matching HTMLTAG000001 when looking for HTMLTAG000000
+            htmlOutput = htmlOutput.replace(new RegExp(escapedMarker + '(?!\\d)', 'g'), htmlContent);
+        });
+
+        return htmlOutput;
     } catch (error) {
         console.error("Markdown parsing error:", error);
         // Return a visible error block in the HTML output
