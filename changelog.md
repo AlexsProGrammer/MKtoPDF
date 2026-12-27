@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.2] - 2026-12-27
+
+### Added
+- **Headings**: `[text](#heading)` links jump to the heading
+- **Front matter**: a YAML block at the start of a document is no longer printed
+
+### Changed
+- **Math**: `$…$` is only math if there is no space just inside the dollars and no digit after the closing one, so `$ x $` is now plain text. Inline math must start and end on the same line
+- **Math**: math inside raw HTML blocks such as `<table>` or `<pre>` is no longer rendered
+- **Worksheets**: long ruled lines and grids continue on the next page; merged blocks are limited to 500 rows
+- **Browsers**: Safari 16.4 or newer is required
+
+### Fixed
+- **Formatting**: nested HTML tags, for example text color plus font size from the toolbar, produced broken output
+- **Symbols**: `&copy;`, `&amp;` and other named references were shown as code or lost
+- **Prices**: text such as `$5 today and $10 tomorrow` turned into math
+- **Code**: tags such as `` `<br>` `` disappeared from inline code, and code inside quotes and callouts could be changed
+- **Highlights**: `==` inside math, links and tag attributes is left alone
+- **Links**: a link directly before an HTML tag pointed to a wrong address
+- **Worksheets**: grids are much lighter and faster, and preview and PDF use the same styles
+- **Images**: a malformed image link no longer breaks rendering
+
 ## [0.7.1] - 2026-12-27
 
 ### Security

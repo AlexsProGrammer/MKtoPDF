@@ -32,6 +32,10 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 -   [Node.js](https://nodejs.org/) (Latest LTS recommended)
 -   [pnpm](https://pnpm.io/) 10 or newer (`npm install -g pnpm`)
 
+### Supported browsers
+
+A current Chrome, Edge or Firefox, or Safari 16.4 or newer.
+
 ### Installation
 
 1.  **Clone the repository**:
