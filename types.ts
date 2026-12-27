@@ -9,7 +9,3 @@ export interface EditorProps {
   // In a stricter setup, this would be `EditorView`.
   onEditorMount?: (view: any) => void;
 }
-
-export interface PreviewProps {
-  htmlContent: string;
-}
