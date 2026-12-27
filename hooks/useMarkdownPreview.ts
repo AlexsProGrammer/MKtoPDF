@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { sanitizeHtml } from '../lib/markdownEngine';
+import { parseMarkdown } from '../lib/markdownParser';
+import { preprocessMarkdown } from '../lib/markdownPreprocess';
+
+const DEBOUNCE_MS = 300;
+
+/**
+ * Turns Markdown into sanitized HTML, in a worker when possible.
+ * Every request is numbered so that outdated results are ignored.
+ */
+export function useMarkdownPreview(markdown: string) {
+  const [html, setHtml] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const workerRef = useRef<Worker | null>(null);
+  const requestId = useRef(0);
+  const latestMarkdown = useRef(markdown);
+  latestMarkdown.current = markdown;
+
+  const finish = useCallback((id: number, result: () => string) => {
+    if (id !== requestId.current) return;
+    try {
+      setHtml(sanitizeHtml(result()));
+      setPreviewFailed(false);
+    } catch (error) {
+      console.error('Preview error:', error);
+      setPreviewFailed(true);
+    }
+    setIsProcessing(false);
+  }, []);
+
+  // Without a worker, parse on the main thread.
+  const request = useCallback(async (content: string) => {
+    const id = ++requestId.current;
+    setIsProcessing(true);
+    if (workerRef.current) {
+      workerRef.current.postMessage({ id, content });
+      return;
+    }
+    try {
+      const rawHtml = await parseMarkdown(preprocessMarkdown(content));
+      finish(id, () => rawHtml);
+    } catch (error) {
+      finish(id, () => { throw error; });
+    }
+  }, [finish]);
+
+  const workerBroken = useRef(false);
+
+  useEffect(() => {
+    if (!workerBroken.current) {
+      try {
+        // Vite-compliant worker initialization
+        const worker = new Worker(new URL('../workers/markdown.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (e) => {
+          const { type, id, html, message } = e.data;
+          finish(id, () => {
+            if (type === 'error') throw new Error(message);
+            return html;
+          });
+        };
+        worker.onerror = (e) => {
+          console.error('Worker runtime error:', e);
+          workerBroken.current = true;
+          worker.terminate();
+          workerRef.current = null;
+          request(latestMarkdown.current);
+        };
+        workerRef.current = worker;
+      } catch (error) {
+        console.warn('Failed to initialize worker, using main-thread fallback:', error);
+        workerBroken.current = true;
+      }
+    }
+    request(latestMarkdown.current);
+
+    return () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    };
+  }, [finish, request]);
+
+  // Debounced updates while typing. The first document is handled above.
+  const sent = useRef(markdown);
+  useEffect(() => {
+    if (markdown === sent.current) return;
+    const timer = setTimeout(() => {
+      sent.current = markdown;
+      request(markdown);
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [markdown, request]);
+
+  return { html, isProcessing, previewFailed };
+}

@@ -1,4 +1,4 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { X, Upload, Copy, Trash2, PlusCircle, Image as ImageIcon, ImageOff, RefreshCw } from 'lucide-react';
 import { SessionImageAsset, buildInternalImageUrl, extractMkimgIds } from '../lib/sessionImages';
 import { toast } from 'sonner';
@@ -7,7 +7,8 @@ interface ImageManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   images: SessionImageAsset[];
-  onUploadFile: (file: File) => Promise<SessionImageAsset | null>;
+  persistent: boolean;
+  onUploadFiles: (files: File[]) => Promise<void>;
   onInsertImage: (imageId: string, imageName?: string) => void;
   onDeleteImage: (imageId: string) => void;
   markdownContent?: string;
@@ -30,7 +31,8 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
   isOpen,
   onClose,
   images,
-  onUploadFile,
+  persistent,
+  onUploadFiles,
   onInsertImage,
   onDeleteImage,
   markdownContent = '',
@@ -39,6 +41,12 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const reuploadInputRef = useRef<HTMLInputElement>(null);
   const [reuploadTargetId, setReuploadTargetId] = useState<string | null>(null);
+
+  const [usedBytes, setUsedBytes] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    navigator.storage?.estimate?.().then(({ usage }) => setUsedBytes(usage ?? null), () => {});
+  }, [isOpen, images]);
 
   // IDs referenced in the markdown that have no corresponding session image
   const missingIds = useMemo(() => {
@@ -52,8 +60,8 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
-    for (const file of files) await onUploadFile(file);
     event.target.value = '';
+    if (files.length) await onUploadFiles(files);
   };
 
   const handleReuploadClick = (id: string) => {
@@ -91,8 +99,17 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900">Session Images</h3>
-            <p className="text-xs text-gray-500">Stored in memory only. Cleared on refresh.</p>
+            <h3 className="text-lg font-semibold text-gray-900">Images</h3>
+            {persistent ? (
+              <p className="text-xs text-gray-500">
+                Saved in this browser only. Images are not uploaded anywhere.
+                {usedBytes !== null && ` Space used: ${formatBytes(usedBytes)}.`}
+              </p>
+            ) : (
+              <p className="text-xs text-red-600">
+                This browser does not allow storage here. Images will be lost when you close this tab.
+              </p>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -161,7 +178,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
             {images.length === 0 && missingIds.length === 0 ? (
               <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
                 <ImageIcon className="mx-auto text-gray-400" size={24} />
-                <p className="mt-2 text-sm text-gray-600">No session images yet.</p>
+                <p className="mt-2 text-sm text-gray-600">No images yet.</p>
               </div>
             ) : images.length === 0 ? null : (
               images.map((img) => (

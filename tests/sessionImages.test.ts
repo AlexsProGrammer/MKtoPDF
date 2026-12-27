@@ -7,8 +7,6 @@ import {
   parseInternalImageId,
   validateImageFile,
   replaceInternalImageSources,
-  serializeImagesForStorage,
-  restoreImagesFromStorage,
 } from '../lib/sessionImages';
 
 describe('sessionImages helpers', () => {
@@ -46,32 +44,4 @@ describe('sessionImages helpers', () => {
     expect(unresolved).toBe(0);
   });
 
-  it('serializes and restores persisted data-url images', () => {
-    const images = [
-      {
-        id: 'img-1',
-        name: 'x.png',
-        mimeType: 'image/png',
-        size: 10,
-        createdAt: 1,
-        objectUrl: 'data:image/png;base64,AAA',
-      },
-      {
-        id: 'img-2',
-        name: 'y.png',
-        mimeType: 'image/png',
-        size: 10,
-        createdAt: 2,
-        objectUrl: 'blob:123',
-      },
-    ];
-
-    const stored = serializeImagesForStorage(images as any);
-    expect(stored).toHaveLength(1);
-    expect(stored[0].id).toBe('img-1');
-
-    const restored = restoreImagesFromStorage(stored);
-    expect(restored).toHaveLength(1);
-    expect(restored[0].objectUrl.startsWith('data:image/png')).toBe(true);
-  });
 });

@@ -17,30 +17,6 @@ export interface SessionImageAsset {
   objectUrl: string;
 }
 
-export interface StoredImageAsset {
-  id: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  createdAt: number;
-  dataUrl: string;
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Failed to encode image to data URL.'));
-      }
-    };
-    reader.onerror = () => reject(reader.error || new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function buildInternalImageUrl(id: string): string {
   return `${INTERNAL_IMAGE_PREFIX}${id}`;
 }
@@ -94,36 +70,6 @@ export function validateImageFile(file: File): string | null {
   return null;
 }
 
-export async function createSessionImageAsset(file: File): Promise<SessionImageAsset> {
-  const id = typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-  const dataUrl = await fileToDataUrl(file);
-
-  return {
-    id,
-    name: file.name,
-    mimeType: file.type,
-    size: file.size,
-    createdAt: Date.now(),
-    objectUrl: dataUrl,
-  };
-}
-
-/** Create an asset with a specific ID — used when restoring an image that was referenced by a saved mkimg:// link. */
-export async function createSessionImageAssetWithId(id: string, file: File): Promise<SessionImageAsset> {
-  const dataUrl = await fileToDataUrl(file);
-  return {
-    id,
-    name: file.name,
-    mimeType: file.type,
-    size: file.size,
-    createdAt: Date.now(),
-    objectUrl: dataUrl,
-  };
-}
-
 /** Return the set of unique mkimg IDs referenced anywhere in the given markdown string. */
 export function extractMkimgIds(markdownText: string): string[] {
   const ids = new Set<string>();
@@ -134,32 +80,6 @@ export function extractMkimgIds(markdownText: string): string[] {
     ids.add(m[1]);
   }
   return Array.from(ids);
-}
-
-export function serializeImagesForStorage(images: SessionImageAsset[]): StoredImageAsset[] {
-  return images
-    .filter((img) => img.objectUrl.startsWith('data:'))
-    .map((img) => ({
-      id: img.id,
-      name: img.name,
-      mimeType: img.mimeType,
-      size: img.size,
-      createdAt: img.createdAt,
-      dataUrl: img.objectUrl,
-    }));
-}
-
-export function restoreImagesFromStorage(images: StoredImageAsset[]): SessionImageAsset[] {
-  return images
-    .filter((img) => typeof img.dataUrl === 'string' && img.dataUrl.startsWith('data:'))
-    .map((img) => ({
-      id: img.id,
-      name: img.name,
-      mimeType: img.mimeType,
-      size: img.size,
-      createdAt: img.createdAt,
-      objectUrl: img.dataUrl,
-    }));
 }
 
 export function replaceInternalImageSources(

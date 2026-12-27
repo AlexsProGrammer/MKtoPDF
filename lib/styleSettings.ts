@@ -1,6 +1,7 @@
+/** An uploaded font. The file is in the database; `url` points to it while the app is open. */
 export interface CustomFont {
     name: string;
-    dataUrl: string;
+    url: string;
 }
 
 /**
@@ -50,7 +51,7 @@ export interface StyleSettings {
     footerRight: string;
     headerFooterColor: string;
 
-    // Custom uploaded fonts
+    // Custom uploaded fonts. Filled in at runtime and never stored with the settings.
     customFonts: CustomFont[];
 
     // Text extras
@@ -135,6 +136,58 @@ export function resolveFontFamily(key: string, customFonts: CustomFont[] = []): 
     return FONT_FAMILIES.sans;
 }
 
+/** Font names are written into CSS and style attributes. */
+export function sanitizeFontName(name: string): string {
+    return name.replace(/["'\\\r\n<>]/g, '').trim();
+}
+
+// The same limits as the sliders in the style settings.
+const NUMBER_RANGES: Partial<Record<keyof StyleSettings, [number, number]>> = {
+    fontSize: [12, 24],
+    lineHeight: [1.2, 2.2],
+    maxContentWidth: [500, 1400],
+    worksheetLineHeightMm: [4, 15],
+    worksheetGridSizeMm: [3, 15],
+};
+
+const CHOICES: Partial<Record<keyof StyleSettings, string[]>> = {
+    orientation: ['portrait', 'landscape'],
+    paragraphAlign: ['left', 'justify'],
+    worksheetSpaceBorder: ['none', 'dashed', 'solid'],
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Turn whatever was stored into complete, usable settings. */
+export function loadStyleSettings(raw: unknown): StyleSettings {
+    const result: any = { ...DEFAULT_STYLE_SETTINGS, customFonts: [], calloutColors: {} };
+    if (!isObject(raw)) return result;
+
+    for (const key of Object.keys(DEFAULT_STYLE_SETTINGS) as (keyof StyleSettings)[]) {
+        const value = raw[key];
+        if (key === 'customFonts') continue;
+        if (key === 'calloutColors') {
+            if (isObject(value)) {
+                result[key] = Object.fromEntries(Object.entries(value).filter(([, color]) => typeof color === 'string'));
+            }
+            continue;
+        }
+        if (typeof value !== typeof DEFAULT_STYLE_SETTINGS[key]) continue;
+        if (CHOICES[key] && !CHOICES[key]!.includes(value as string)) continue;
+        const range = NUMBER_RANGES[key];
+        if (range) {
+            if (!Number.isFinite(value)) continue;
+            result[key] = Math.min(range[1], Math.max(range[0], value as number));
+        } else {
+            result[key] = value;
+        }
+    }
+    result.fontFamily = sanitizeFontName(result.fontFamily);
+    result.headingFontFamily = sanitizeFontName(result.headingFontFamily);
+    return result;
+}
+
 /**
  * Build @font-face CSS rules for all custom fonts.
  */
@@ -143,7 +196,7 @@ export function buildFontFaceRules(customFonts: CustomFont[] | undefined): strin
     return customFonts
         .map(
             (f) =>
-                `@font-face { font-family: "${f.name}"; src: url("${f.dataUrl}"); font-weight: normal; font-style: normal; }`
+                `@font-face { font-family: "${f.name}"; src: url("${f.url}"); font-weight: normal; font-style: normal; }`
         )
         .join('\n');
 }

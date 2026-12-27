@@ -1,5 +1,48 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 
+// This screen must work when the rest of the app is broken, so it imports nothing from it.
+
+/** The stored value as text. A value that cannot be parsed is returned as it is. */
+function readStoredText(key: string): string | null {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return null;
+    try {
+        const value = JSON.parse(raw);
+        return typeof value === 'string' ? value : raw;
+    } catch {
+        return raw;
+    }
+}
+
+function downloadDocument() {
+    const text = readStoredText('MD_DRAFT_BUFFER');
+    if (text === null) {
+        window.alert('There is no saved document in this browser.');
+        return;
+    }
+    const title = (readStoredText('MD_DOC_TITLE') ?? '').replace(/[\\/:*?"<>|]/g, '_').trim();
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${title || 'document'}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function resetStyleSettings() {
+    if (!window.confirm('Reset all style settings? Your document is not changed.')) return;
+    let fonts: unknown;
+    try {
+        // Fonts from an old version that were not moved yet must not be lost.
+        fonts = JSON.parse(window.localStorage.getItem('MD_STYLE_SETTINGS') ?? 'null')?.customFonts;
+    } catch {
+        // Unreadable settings are removed as a whole.
+    }
+    window.localStorage.removeItem('MD_STYLE_SETTINGS');
+    if (Array.isArray(fonts)) window.localStorage.setItem('MD_STYLE_SETTINGS', JSON.stringify({ customFonts: fonts }));
+    window.location.reload();
+}
+
 interface Props {
     children: ReactNode;
 }
@@ -35,12 +78,26 @@ export class ErrorBoundary extends Component<Props, State> {
                             {this.state.error?.message || "Unknown error"}
                         </div>
 
-                        <button
-                            onClick={() => window.location.reload()}
-                            className="w-full px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition"
-                        >
-                            Reload Application
-                        </button>
+                        <div className="space-y-2">
+                            <button
+                                onClick={downloadDocument}
+                                className="w-full px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition"
+                            >
+                                Download my document
+                            </button>
+                            <button
+                                onClick={resetStyleSettings}
+                                className="w-full px-4 py-2 border border-red-200 text-red-700 rounded hover:bg-red-50 transition"
+                            >
+                                Reset style settings
+                            </button>
+                            <button
+                                onClick={() => window.location.reload()}
+                                className="w-full px-4 py-2 border border-gray-200 text-gray-700 rounded hover:bg-gray-50 transition"
+                            >
+                                Reload
+                            </button>
+                        </div>
                     </div>
                 </div>
             );

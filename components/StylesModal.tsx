@@ -8,6 +8,8 @@ interface StylesModalProps {
     onClose: () => void;
     settings: StyleSettings;
     onSettingsChange: (settings: StyleSettings) => void;
+    onUploadFont: (file: File) => Promise<string | null>;
+    onRemoveFont: (name: string) => void;
 }
 
 type TabId = 'typography' | 'colors' | 'codeblocks' | 'callouts' | 'layout' | 'export' | 'worksheet';
@@ -322,6 +324,8 @@ export const StylesModal: React.FC<StylesModalProps> = ({
     onClose,
     settings,
     onSettingsChange,
+    onUploadFont,
+    onRemoveFont,
 }) => {
     const [activeTab, setActiveTab] = useState<TabId>('typography');
     const [localSettings, setLocalSettings] = useState<StyleSettings>(settings);
@@ -351,31 +355,22 @@ export const StylesModal: React.FC<StylesModalProps> = ({
 
     const handleReset = () => setIsResetModalOpen(true);
 
-    const handleAddFont = (font: CustomFont) => {
-        const existing = localSettings.customFonts ?? [];
-        const filtered = existing.filter((f) => f.name !== font.name);
-        update({ customFonts: [...filtered, font] });
-    };
-
     const customFontFileRef = useRef<HTMLInputElement>(null);
 
     const handleFontFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const name = file.name.replace(/\.[^.]+$/, '');
-        const reader = new FileReader();
-        reader.onload = () => handleAddFont({ name, dataUrl: reader.result as string });
-        reader.readAsDataURL(file);
+        onUploadFont(file);
         e.target.value = '';
     };
 
     const handleRemoveFont = (name: string) => {
-        const customFonts = (localSettings.customFonts ?? []).filter((f) => f.name !== name);
-        const patch: Partial<StyleSettings> = { customFonts };
+        const patch: Partial<StyleSettings> = {};
         // If the removed font was selected, fall back to 'sans'
         if (localSettings.fontFamily === name) patch.fontFamily = 'sans';
         if (localSettings.headingFontFamily === name) patch.headingFontFamily = 'sans';
         update(patch);
+        onRemoveFont(name);
     };
 
     if (!isOpen) return null;
@@ -959,6 +954,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                 const next = applyPartialReset(localSettings, sections);
                 setLocalSettings(next);
                 onSettingsChange(next);
+                if (sections.has('customFonts')) localSettings.customFonts.forEach((f) => onRemoveFont(f.name));
             }}
         />
         </>

@@ -20,7 +20,7 @@ interface ToolbarProps {
   onOpenPagePreview?: () => void;
   onOpenImageManager?: () => void;
   customFonts?: CustomFont[];
-  onFontUploaded?: (font: CustomFont) => void;
+  onUploadFont?: (file: File) => Promise<string | null>;
   wordWrap?: boolean;
   onToggleWordWrap?: () => void;
   orientation?: 'portrait' | 'landscape';
@@ -64,7 +64,7 @@ const Portal: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return ReactDOM.createPortal(children, document.body);
 };
 
-export const Toolbar: React.FC<ToolbarProps> = ({ editorView, onOpenImageManager, customFonts, onFontUploaded, wordWrap, onToggleWordWrap, orientation, onOrientationChange }) => {
+export const Toolbar: React.FC<ToolbarProps> = ({ editorView, onOpenImageManager, customFonts, onUploadFont, wordWrap, onToggleWordWrap, orientation, onOrientationChange }) => {
   // Use unique keys for dropdown management
   // null = no dropdown open
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -217,18 +217,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({ editorView, onOpenImageManager
     wrapHtml('span', `style="font-family:${font}"`);
   };
 
-  const handleToolbarFontUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleToolbarFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const name = file.name.replace(/\.[^.]+$/, '');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const font: CustomFont = { name, dataUrl: reader.result as string };
-      onFontUploaded?.(font);
-      insertFontFamily(`'${name}', sans-serif`);
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    const name = await onUploadFont?.(file);
+    if (name) insertFontFamily(`'${name}', sans-serif`);
   };
 
   const insertFontSize = (size: string) => {
