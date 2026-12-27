@@ -223,7 +223,6 @@ export const useExport = () => {
       const tableBorder = settings.tableBorderColor || '#e2e8f0';
       const tableHeaderBg = settings.tableHeaderBg || '#f1f5f9';
       const tableHeaderColor = settings.tableHeaderColor || '#475569';
-      const tableStripe = settings.tableStripeColor || '#fafbfc';
       const hasHeaderOrFooter = hasCustomHeaderFooter(settings);
       const geometry = getExportPageGeometry(orientation, hasHeaderOrFooter);
       debugLog('export geometry', {
@@ -512,12 +511,11 @@ ${PAGED_TABLE_CSS}
           );
 
         let contentWrapper = createContentWrapper();
-        let flow: any;
 
         try {
           const previewer = new Previewer();
           exportPreviewer = previewer;
-          flow = await previewContent(previewer, contentWrapper);
+          await previewContent(previewer, contentWrapper);
         } catch (error) {
           if (error instanceof TypeError) {
             debugLog('PagedJS layout failure during export; retrying with forced page breaks', {
@@ -532,7 +530,7 @@ ${PAGED_TABLE_CSS}
             applyRetryPageBreaks(contentWrapper);
             const retryPreviewer = new Previewer();
             exportPreviewer = retryPreviewer;
-            flow = await previewContent(retryPreviewer, contentWrapper);
+            await previewContent(retryPreviewer, contentWrapper);
           } else {
             throw error;
           }

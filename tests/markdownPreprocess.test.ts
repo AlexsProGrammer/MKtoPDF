@@ -95,7 +95,7 @@ describe('extractAndProtectHtml', () => {
   });
 
   it('does not extract self-closing <br/> with trailing slash in some cases', () => {
-    const { markdown, htmlMap } = extractAndProtectHtml('Line 1<br />Line 2');
+    const { htmlMap } = extractAndProtectHtml('Line 1<br />Line 2');
     expect(htmlMap.size).toBe(1);
     const [, html] = Array.from(htmlMap.entries())[0];
     expect(html).toBe('<br />');
@@ -151,14 +151,14 @@ describe('extractAndProtectHtml', () => {
 
   it('handles nested HTML tags', () => {
     const input = '<span style="color:red"><b>bold text</b></span>';
-    const { markdown, htmlMap } = extractAndProtectHtml(input);
+    const { htmlMap } = extractAndProtectHtml(input);
     // Both tags should be extracted
     expect(htmlMap.size).toBeGreaterThanOrEqual(2);
   });
 
   it('handles attributes with special characters', () => {
     const input = '<font color="#00b050">Text</font>';
-    const { markdown, htmlMap } = extractAndProtectHtml(input);
+    const { htmlMap } = extractAndProtectHtml(input);
     expect(htmlMap.size).toBe(2); // Opening and closing
     const htmlContents = Array.from(htmlMap.values());
     expect(htmlContents.some(h => h.includes('#00b050'))).toBe(true);
@@ -177,7 +177,7 @@ describe('extractAndProtectHtml', () => {
   it('does not corrupt sibling cells when table has malformed HTML', () => {
     // Simulate a table row with a missing closing </font> in one cell
     const input = '| Cell 1 <font>text | Cell 2 <br> content</font> | Cell 3 |';
-    const { markdown, htmlMap } = extractAndProtectHtml(input);
+    const { markdown } = extractAndProtectHtml(input);
     // Verify cells are separated with pipes
     expect(markdown).toContain('|');
     // The key point: cells should not merge together, unmatched tags should not cause corruption
@@ -194,7 +194,7 @@ describe('extractAndProtectHtml', () => {
   it('handles 10+ tags without marker prefix collision', () => {
     // Create a string with 12 sequential <br> tags to test zero-padding
     const input = Array.from({ length: 12 }, () => '<br>').join('\n');
-    const { markdown, htmlMap } = extractAndProtectHtml(input);
+    const { htmlMap } = extractAndProtectHtml(input);
     expect(htmlMap.size).toBe(12);
     // All 12 markers should be unique and properly zero-padded
     const markers = Array.from(htmlMap.keys());
@@ -206,7 +206,7 @@ describe('extractAndProtectHtml', () => {
 
   it('preserves escaped pipes in table cells', () => {
     const input = '| Cell with \\| pipe | Cell 2 |';
-    const { markdown, htmlMap } = extractAndProtectHtml(input);
+    const { markdown } = extractAndProtectHtml(input);
     // Escaped pipe should be preserved
     expect(markdown).toContain('\\|');
     // Cell boundaries: split on non-escaped pipes should give us 3 cells
@@ -217,7 +217,7 @@ describe('extractAndProtectHtml', () => {
     expect(cells.length).toBeGreaterThanOrEqual(3); // At least 3 cells
   });
 
-  it('escapes **and renders within \<font\> tags', () => {
+  it('escapes **and renders within <font> tags', () => {
     // Full integration: table cell with <font> and markdown **text**
     const input = '| <font color="#ffc000">**Input:** $0.67<br>**Output:** $2.12</font> |';
     const { markdown, htmlMap } = extractAndProtectHtml(input);

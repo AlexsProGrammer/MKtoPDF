@@ -223,7 +223,7 @@ function inlineCodeRanges(text: string): Array<[number, number]> {
 
 // A bare link directly before a tag would take the tag's marker into its address.
 const URL_BEFORE_TAG =
-  /(?<![<("'=\[])https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?](?=<\/?(?:font|br|span|div|b|i|u|sub|sup|mark|s|strong|em)[\s/>])/g;
+  /(?<![<("'=[])https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?](?=<\/?(?:font|br|span|div|b|i|u|sub|sup|mark|s|strong|em)[\s/>])/g;
 
 /** Writes such links as <link>, which has a clear end. */
 function delimitUrls(text: string): string {
@@ -290,6 +290,7 @@ const INLINE_MATH = /\$(?![\s$])(?:\\.|[^$\\])*?(?<!\s)\$(?![\d$])/g;
 function transformInline(line: string, escapeDollars: boolean): string {
   const keep: string[] = [];
   const hide = (s: string) => `\u0000${keep.push(s) - 1}\u0000`;
+  /* eslint-disable no-control-regex -- NUL characters mark placeholders, so they cannot clash with real text */
   const text = line
     .replace(/\u0000/g, '')
     .replace(VERBATIM, (match: string, _ticks: string, offset: number, whole: string) => {
@@ -304,4 +305,5 @@ function transformInline(line: string, escapeDollars: boolean): string {
     .replace(/\u0000(\d+)\u0000/g, function restore(_m, i): string {
       return keep[Number(i)].replace(/\u0000(\d+)\u0000/g, restore);
     });
+  /* eslint-enable no-control-regex */
 }

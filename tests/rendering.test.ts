@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderMathInContainer } from '../lib/markdownEngine';
 
 // Mock everything that is not JSDOM supported if needed

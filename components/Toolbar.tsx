@@ -6,7 +6,7 @@ import {
   List, ListOrdered, CheckSquare,
   Quote, Code, Link, Minus, Image,
   AlignLeft, AlignCenter, AlignRight, AlignJustify,
-  Undo2, Redo2, Table, Palette,
+  Undo2, Redo2, Table,
   Type, Superscript, Subscript, FileText,
   Paintbrush, ChevronDown, Upload, WrapText, Grid3x3, Square, CornerDownRight
 } from 'lucide-react';

@@ -24,7 +24,7 @@ export function buildInternalImageUrl(id: string): string {
 export function parseInternalImageId(url: string): string | null {
   if (!url) return null;
 
-  let rawId = '';
+  let rawId: string;
   if (url.startsWith(INTERNAL_IMAGE_PREFIX)) {
     rawId = url.slice(INTERNAL_IMAGE_PREFIX.length);
   } else if (url.startsWith('mkimg:/')) {
@@ -74,7 +74,7 @@ export function validateImageFile(file: File): string | null {
 export function extractMkimgIds(markdownText: string): string[] {
   const ids = new Set<string>();
   // Match mkimg:// followed by UUID characters (handles browser URL normalization)
-  const pattern = /mkimg:\/+([a-zA-Z0-9_\-]+)/g;
+  const pattern = /mkimg:\/+([a-zA-Z0-9_-]+)/g;
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(markdownText)) !== null) {
     ids.add(m[1]);

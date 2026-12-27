@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useRef, useCallback, useState } from 'react';
 import { StyleSettings, stylesToCSSVars, DEFAULT_STYLE_SETTINGS } from '../lib/styleSettings';
 import clsx from 'clsx';
-import { sanitizeHtml, postProcessHtml } from '../lib/markdownEngine';
+import { postProcessHtml } from '../lib/markdownEngine';
 import { replaceInternalImageSources } from '../lib/sessionImages';
 
 interface PreviewPaneProps {
