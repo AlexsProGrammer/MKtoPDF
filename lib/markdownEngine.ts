@@ -26,7 +26,7 @@ const ALLOWED_ATTR = [
   'columnlines', 'rowlines', 'frame', 'framespacing',
   'equalrows', 'equalcolumns', 'side',
   'style', 'class', 'id', 'aria-hidden',
-  'data-callout', 'data-callout-type', 'data-protected',
+  'data-callout', 'data-callout-type',
   'color', // for <font color>
   'size',  // for <font size>
   'face',  // for <font face>
@@ -39,7 +39,7 @@ const ALLOWED_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|m
 mermaid.initialize({
   startOnLoad: false,
   theme: 'default',
-  securityLevel: 'loose',
+  securityLevel: 'strict',
   fontFamily: 'Inter, sans-serif',
 });
 
@@ -57,45 +57,16 @@ export function preprocessMarkdown(markdown: string): string {
 /**
  * Sanitizes raw HTML string using DOMPurify.
  * This MUST run in a browser environment (Main Thread) where DOM is available.
- * 
- * Mermaid and math code blocks are protected from sanitization because they
- * contain syntax (like -->) that DOMPurify misinterprets as HTML.
- * 
+ *
+ * Everything is sanitized, without exceptions: diagram and math sources are
+ * escaped text, so syntax such as --> survives.
+ *
  * @param rawHtml Unsafe HTML string
  * @returns Sanitized HTML string
  */
 export function sanitizeHtml(rawHtml: string): string {
   if (typeof window === 'undefined') return rawHtml; // Safety for SSR/Node
-
-  // 1. Extract code blocks that DOMPurify would destroy
-  //    Mermaid code contains --> which looks like HTML to DOMPurify
-  const placeholders: Map<string, string> = new Map();
-  let counter = 0;
-
-  const protectedHtml = rawHtml.replace(
-    /<pre><code class="language-(mermaid|math[^"]*)">([\s\S]*?)<\/code><\/pre>/g,
-    (_match, lang, content) => {
-      const id = `__PROTECTED_BLOCK_${counter++}__`;
-      placeholders.set(id, `<pre><code class="language-${lang}">${content}</code></pre>`);
-      // Wrap in <div> to prevent DOMPurify from nesting placeholder inside <p>
-      // (which would make the restored <pre> invalid HTML: <p><pre>...</pre></p>)
-      return `<div data-protected="${id}"></div>`;
-    }
-  );
-
-  // 2. Sanitize the rest
-  let clean = DOMPurify.sanitize(protectedHtml, {
-    ADD_TAGS: KATEX_TAGS,
-    ADD_ATTR: ALLOWED_ATTR,
-    ALLOWED_URI_REGEXP,
-  });
-
-  // 3. Restore protected blocks by replacing the <div> placeholders
-  placeholders.forEach((original, id) => {
-    clean = clean.replace(`<div data-protected="${id}"></div>`, original);
-  });
-
-  return clean;
+  return DOMPurify.sanitize(rawHtml, { ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP });
 }
 
 import renderMathInElement from 'katex/contrib/auto-render';
@@ -179,6 +150,22 @@ export function renderMathInContainer(container: HTMLElement): void {
   }
 }
 
+/** Moves the paragraph's nodes into "first line" and "everything after the first line break". */
+function splitAtFirstLineBreak(p: Element): { title: DocumentFragment; body: DocumentFragment } {
+  const title = document.createDocumentFragment();
+  const body = document.createDocumentFragment();
+  let target = title;
+  for (const node of Array.from(p.childNodes)) {
+    if (target === title && node.nodeName === 'BR') { target = body; continue; }
+    const at = target === title && node.nodeType === Node.TEXT_NODE ? node.textContent!.indexOf('\n') : -1;
+    if (at < 0) { target.append(node); continue; }
+    title.append(node.textContent!.slice(0, at));
+    target = body;
+    body.append(node.textContent!.slice(at + 1));
+  }
+  return { title, body };
+}
+
 /**
  * Transforms blockquote elements that use Obsidian callout syntax
  * (e.g. > [!note] Title) into styled callout HTML structures.
@@ -195,13 +182,16 @@ export function transformCallouts(container: HTMLElement, settings?: StyleSettin
     const firstP = bq.querySelector('p:first-child');
     if (!firstP) return;
 
-    const textContent = firstP.textContent || '';
-    // Match [!type] or [!type] Title on the text content (not innerHTML)
-    const calloutMatch = textContent.match(/^\s*\[!([\w-]+)\]\s*(.*)/);
-    if (!calloutMatch) return;
+    // The marker is always at the start of the first text node.
+    const markerNode = firstP.firstChild;
+    const calloutMatch = markerNode?.nodeType === Node.TEXT_NODE
+      ? markerNode.textContent!.match(/^\s*\[!([\w-]+)\][ \t]*/)
+      : null;
+    if (!markerNode || !calloutMatch) return;
+    markerNode.textContent = markerNode.textContent!.slice(calloutMatch[0].length);
+    const { title, body } = splitAtFirstLineBreak(firstP);
 
     const rawType = calloutMatch[1];
-    const titleText = calloutMatch[2]?.trim() || '';
     const resolvedType = resolveCalloutType(rawType);
     const typeDef = CALLOUT_TYPES[resolvedType] || CALLOUT_TYPES.note;
 
@@ -217,17 +207,20 @@ export function transformCallouts(container: HTMLElement, settings?: StyleSettin
     callout.style.borderLeftColor = color;
     callout.style.backgroundColor = hexToRgba(color, 0.05) || '#f8fafc';
 
-    // Title — use the extracted title or the type name capitalized
-    const displayTitle = titleText || resolvedType.charAt(0).toUpperCase() + resolvedType.slice(1);
+    // Title: the first line, or the type name capitalized
     const titleDiv = document.createElement('div');
     titleDiv.className = 'callout-title';
     titleDiv.style.color = color;
     titleDiv.style.backgroundColor = hexToRgba(color, 0.1) || '#eef2ff';
     titleDiv.style.borderBottomColor = hexToRgba(color, 0.15) || color;
-    titleDiv.innerHTML = `
-      <span class="callout-icon">${typeDef.icon}</span>
-      <span class="callout-title-text">${displayTitle}</span>
-    `;
+    const icon = document.createElement('span');
+    icon.className = 'callout-icon';
+    icon.textContent = typeDef.icon;
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'callout-title-text';
+    if (title.textContent?.trim()) titleSpan.append(title);
+    else titleSpan.textContent = resolvedType.charAt(0).toUpperCase() + resolvedType.slice(1);
+    titleDiv.append(icon, titleSpan);
 
     // Content — everything after the first [!type] line
     const contentDiv = document.createElement('div');
@@ -237,17 +230,10 @@ export function transformCallouts(container: HTMLElement, settings?: StyleSettin
     const children = Array.from(bq.childNodes);
     children.forEach((child) => {
       if (child === firstP) {
-        // The first paragraph contained the [!type] marker — check for remaining lines
-        // The innerHTML might have content after the [!type] Title line (separated by <br>)
-        const html = firstP.innerHTML;
-        // Remove everything up to and including the [!type] Title part
-        // Handle both plain text and HTML with <br> line breaks
-        const stripped = html
-          .replace(/^\s*\[![\w-]+\]\s*[^\n<]*(?:<br\s*\/?>)?/i, '')
-          .trim();
-        if (stripped) {
+        // Keep the lines that followed the title in the same paragraph
+        if (body.textContent?.trim() || body.querySelector('img')) {
           const p = document.createElement('p');
-          p.innerHTML = stripped;
+          p.append(body);
           contentDiv.appendChild(p);
         }
       } else if (child.nodeType === 1) {
