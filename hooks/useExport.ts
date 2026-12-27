@@ -76,14 +76,6 @@ function getPageDiagnostics(root: ParentNode) {
   };
 }
 
-function appendPagedJSSentinel(container: HTMLElement) {
-  const sentinel = document.createElement('div');
-  sentinel.setAttribute('aria-hidden', 'true');
-  sentinel.setAttribute('data-paged-sentinel', '1');
-  sentinel.style.cssText = 'height:0; overflow:hidden; font-size:0; line-height:0; margin:0; padding:0; border:none;';
-  container.appendChild(sentinel);
-}
-
 function replaceHrsForPagedJS(container: HTMLElement) {
   for (const hr of Array.from(container.querySelectorAll('hr:not(.print-page-break)'))) {
     const replacement = document.createElement('div');
@@ -165,34 +157,6 @@ export const useExport = () => {
       exportPreviewer = null;
     };
 
-    const patchPagedJSPreviewer = (previewer: any) => {
-      try {
-        const layoutMethod = previewer?.chunker?.layoutMethod;
-        if (!layoutMethod || typeof layoutMethod.createBreakToken !== 'function') {
-          return;
-        }
-
-        const originalCreateBreakToken = layoutMethod.createBreakToken.bind(layoutMethod);
-        layoutMethod.createBreakToken = (overflow: unknown, rendered: unknown, source: unknown) => {
-          try {
-            return originalCreateBreakToken(overflow, rendered, source);
-          } catch (err) {
-            if (
-              err instanceof TypeError &&
-              typeof err.message === 'string' &&
-              err.message.includes('getAttribute')
-            ) {
-              debugLog('PagedJS createBreakToken recovered from getAttribute TypeError', err);
-              return;
-            }
-            throw err;
-          }
-        };
-      } catch (err) {
-        debugLog('Failed to patch PagedJS Previewer at runtime', err);
-      }
-    };
-
     const cleanup = () => {
       destroyExportPreviewer();
 
@@ -216,10 +180,8 @@ export const useExport = () => {
       // Dynamic import to avoid loading mermaid/katex at module init (breaks tests)
       const { postProcessHtml } = await import('../lib/markdownEngine');
       const { Previewer } = await import('pagedjs/dist/paged.js');
-      const { ensureTableHeaderRepeatHandlerRegistered } = await import('../lib/pagedTableHeaderHandler');
-      await ensureTableHeaderRepeatHandlerRegistered();
-      const { ensureTableFillHandlerRegistered } = await import('../lib/pagedTableFillHandler');
-      await ensureTableFillHandlerRegistered();
+      const { PAGED_TABLE_CSS, checkPagination, registerTableHandlers, toPagedContent } = await import('../lib/pagedDocument');
+      await registerTableHandlers();
       const tempContainer = document.createElement('div');
       tempContainer.className = 'prose-preview';
       tempContainer.innerHTML = contentHtml;
@@ -404,21 +366,8 @@ export const useExport = () => {
         :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; border: 1px solid ${tableBorder}; break-inside: auto; page-break-inside: auto; }
         :is(.prose-preview, .pagedjs_page_content) th, :is(.prose-preview, .pagedjs_page_content) td { border-bottom: 1px solid ${tableBorder}; border-right: 1px solid ${tableBorder}; padding: 10px 14px; text-align: left; }
         :is(.prose-preview, .pagedjs_page_content) th:last-child, :is(.prose-preview, .pagedjs_page_content) td:last-child { border-right: none; }
-        /* NOTE: PagedJS's NthOfType CSS handler naively splits selectors on "," without
-           tracking parenthesis depth, so any selector combining :is(...) with
-           :nth-of-type()/:last-of-type()/:first-of-type() crashes its CSS parser.
-           These two rules must stay fully spelled out (no :is()). */
-        .prose-preview tbody:last-of-type td, .pagedjs_page_content tbody:last-of-type td { border-bottom: none; }
-        /* NOTE: break-inside: avoid is intentionally NOT set on tbody/thead here.
-           Row cohesion (never splitting a row's cells mid-content) and table
-           fill/threshold behavior are handled entirely by the custom PagedJS
-           onOverflow hook in lib/pagedTableFillHandler.ts — PagedJS's native
-           break-inside:avoid handling has a bug where its overflow walker
-           skips past avoid-marked elements even when THEY are the ones
-           overflowing, which caused whole tables to be pushed to the next
-           page instead of splitting at the correct row. */
+${PAGED_TABLE_CSS}
         :is(.prose-preview, .pagedjs_page_content) th { background: ${tableHeaderBg}; font-weight: 600; font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.03em; color: ${tableHeaderColor}; }
-        .prose-preview tbody:nth-of-type(even) td, .pagedjs_page_content tbody:nth-of-type(even) td { background-color: ${tableStripe}; }
         :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line { display: block; }
         :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line:not(:last-child) { margin-bottom: 0.35em; }
 
@@ -490,7 +439,6 @@ export const useExport = () => {
         /* Print avoidance. Note: pre is intentionally NOT included here —
            forcing "avoid" on a code block taller than one page causes
            PagedJS to hang retrying an impossible layout constraint. */
-        blockquote { page-break-inside: avoid; }
         h1, h2, h3 { page-break-after: avoid; }
       `;
 
@@ -574,13 +522,12 @@ export const useExport = () => {
           wrapper.style.width = '100%';
           wrapper.style.maxWidth = `${geometry.contentWidthMm}mm`;
           replaceHrsForPagedJS(wrapper);
-          appendPagedJSSentinel(wrapper);
           return wrapper;
         };
 
         const previewContent = async (previewer: any, wrapper: HTMLElement) =>
           runPagedPreviewWithoutResizeObserver(() =>
-            previewer.preview(wrapper, [stylesUrl], hiddenRenderTarget)
+            previewer.preview(toPagedContent(wrapper), [stylesUrl], hiddenRenderTarget)
           );
 
         let contentWrapper = createContentWrapper();
@@ -588,17 +535,12 @@ export const useExport = () => {
 
         try {
           const previewer = new Previewer();
-          patchPagedJSPreviewer(previewer);
           exportPreviewer = previewer;
           flow = await previewContent(previewer, contentWrapper);
         } catch (error) {
-          if (
-            error instanceof TypeError &&
-            typeof error.message === 'string' &&
-            error.message.includes('getAttribute')
-          ) {
-            debugLog('PagedJS getAttribute failure during export; retrying with forced page breaks', {
-              message: error.message,
+          if (error instanceof TypeError) {
+            debugLog('PagedJS layout failure during export; retrying with forced page breaks', {
+              message: error instanceof Error ? error.message : String(error),
             });
             destroyExportPreviewer();
             if (hiddenRenderTarget) {
@@ -608,7 +550,6 @@ export const useExport = () => {
             contentWrapper = createContentWrapper();
             applyRetryPageBreaks(contentWrapper);
             const retryPreviewer = new Previewer();
-            patchPagedJSPreviewer(retryPreviewer);
             exportPreviewer = retryPreviewer;
             flow = await previewContent(retryPreviewer, contentWrapper);
           } else {
@@ -620,6 +561,13 @@ export const useExport = () => {
           .filter((styleEl): styleEl is HTMLStyleElement => !preExistingPagedStyles.has(styleEl));
       } finally {
         URL.revokeObjectURL(stylesUrl);
+      }
+
+      // Must run while the pages are still in the live DOM, so they can be measured.
+      const report = checkPagination(exportPreviewer.chunker.source, hiddenRenderTarget);
+      const isIncomplete = report.missing > 0 || report.clipped > 0;
+      if (isIncomplete) {
+        console.warn('[MKtoPDF export] Content may be missing or cut off', report);
       }
 
       const renderedPages = hiddenRenderTarget.innerHTML;
@@ -719,7 +667,11 @@ export const useExport = () => {
 
       setIsExporting(false);
       toast.dismiss(toastId);
-      toast.success('Export completed');
+      if (isIncomplete) {
+        toast.warning('Some content may not fit on the page. Please check the PDF.', { duration: 10000 });
+      } else {
+        toast.success('Export completed');
+      }
 
     } catch (error) {
       cleanup();

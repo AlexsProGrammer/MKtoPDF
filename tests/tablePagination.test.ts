@@ -155,3 +155,30 @@ describe('normalizeTableCellLineBreaks', () => {
     expect(th.querySelectorAll('.md-table-cell-line').length).toBe(2);
   });
 });
+
+describe('normalizeTablesForPagination: groups and markers', () => {
+  const rows = '<tr><td rowspan="2">g</td><td>1</td></tr><tr><td>2</td></tr><tr><td>g2</td><td>3</td></tr>';
+
+  it('keeps rows joined by a rowspan in one tbody', () => {
+    const container = makeContainer(`<table><tbody>${rows}</tbody></table>`);
+    normalizeTablesForPagination(container);
+    const bodies = container.querySelectorAll('tbody');
+    expect(Array.from(bodies, (b) => b.rows.length)).toEqual([2, 1]);
+  });
+
+  it('marks even and last bodies with classes', () => {
+    const container = makeContainer('<table><tbody><tr><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr></tbody></table>');
+    normalizeTablesForPagination(container);
+    const bodies = Array.from(container.querySelectorAll('tbody'));
+    expect(bodies.map((b) => b.classList.contains('md-row-even'))).toEqual([false, true, false]);
+    expect(bodies.map((b) => b.classList.contains('md-row-last'))).toEqual([false, false, true]);
+  });
+
+  it('marks the table for header repetition only when enabled', () => {
+    const container = makeContainer('<table><tbody><tr><td>1</td></tr></tbody></table>');
+    normalizeTablesForPagination(container);
+    expect(container.querySelector('table')!.hasAttribute('data-repeat-header')).toBe(true);
+    normalizeTablesForPagination(container, false);
+    expect(container.querySelector('table')!.hasAttribute('data-repeat-header')).toBe(false);
+  });
+});

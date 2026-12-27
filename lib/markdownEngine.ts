@@ -477,27 +477,29 @@ export function addCodeLanguageLabels(container: HTMLElement, settings?: StyleSe
  *
  * @param container The DOM element containing the rendered HTML
  */
-export function normalizeTablesForPagination(container: HTMLElement): void {
-  const tables = container.querySelectorAll('table');
+export function normalizeTablesForPagination(container: HTMLElement, repeatHeader = true): void {
+  container.querySelectorAll('table').forEach((table) => {
+    table.toggleAttribute('data-repeat-header', repeatHeader);
 
-  tables.forEach((table) => {
-    const tbodies = Array.from(table.querySelectorAll(':scope > tbody'));
-
-    tbodies.forEach((tbody) => {
-      const rows = Array.from(tbody.querySelectorAll(':scope > tr'));
-      if (rows.length <= 1) {
-        return;
-      }
-
-      const fragment = document.createDocumentFragment();
-      rows.forEach((row) => {
-        const rowTbody = document.createElement('tbody');
-        rowTbody.appendChild(row);
-        fragment.appendChild(rowTbody);
+    table.querySelectorAll(':scope > tbody').forEach((tbody) => {
+      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>(':scope > tr'));
+      const groups: HTMLElement[] = [];
+      let openUntil = 0; // first row index not covered by a rowspan of the current group
+      rows.forEach((row, index) => {
+        if (index >= openUntil) groups.push(document.createElement('tbody'));
+        groups[groups.length - 1].appendChild(row);
+        Array.from(row.cells).forEach((cell) => {
+          const span = cell.rowSpan === 0 ? rows.length - index : cell.rowSpan;
+          openUntil = Math.max(openUntil, index + span);
+        });
+        openUntil = Math.max(openUntil, index + 1);
       });
-
-      tbody.replaceWith(fragment);
+      if (groups.length) tbody.replaceWith(...groups);
     });
+
+    const bodies = Array.from(table.querySelectorAll(':scope > tbody'));
+    bodies.forEach((body, index) => body.classList.toggle('md-row-even', index % 2 === 1));
+    bodies[bodies.length - 1]?.classList.add('md-row-last');
   });
 }
 
@@ -573,7 +575,7 @@ export async function postProcessHtml(
   // Order matters: table normalization first (structural, independent of
   // other transforms), then callouts (transform blockquotes), then mermaid,
   // then code labels, then math.
-  normalizeTablesForPagination(container);
+  normalizeTablesForPagination(container, settings?.tableRepeatHeader ?? true);
   normalizeTableCellLineBreaks(container);
   transformCallouts(container, settings);
   await renderMermaidDiagrams(container);

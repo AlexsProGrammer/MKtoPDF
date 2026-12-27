@@ -1,0 +1,9 @@
+allowBuilds:
+  core-js: false
+  es5-ext: false
+  esbuild: true
+overrides:
+  '@codemirror/state': 6.5.4
+  '@codemirror/view': 6.39.14
+patchedDependencies:
+  pagedjs: patches/pagedjs.patch

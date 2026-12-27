@@ -11,6 +11,7 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 -   **🚀 High Performance**: Powered by a Web Worker to ensure the UI remains smooth even with large documents.
 -   **🔐 Privacy Centered**: No data ever leaves your machine. All processing happens locally in your browser.
 -   **📑 Professional PDF Export**: Real-time print preview and high-quality PDF generation using Paged.js.
+-   **📊 Multi-Page Tables**: Long tables continue across pages with an optional repeated header, wide tables shrink to fit, and you are warned if content may be cut off.
 -   **📐 Math & Diagrams**: Native support for **LaTeX** (via KaTeX) and **Mermaid.js** diagrams.
 -   **💾 Auto-Save**: Persistent draft buffer using LocalStorage so you never lose your progress.
 -   **🌐 Offline Ready**: Completely self-contained. No external CDNs required for core functionality.
@@ -29,7 +30,7 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 ### Prerequisites
 
 -   [Node.js](https://nodejs.org/) (Latest LTS recommended)
--   [pnpm](https://pnpm.io/) (`npm install -g pnpm`)
+-   [pnpm](https://pnpm.io/) 10 or newer (`npm install -g pnpm`)
 
 ### Installation
 
@@ -43,6 +44,7 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
     ```bash
     pnpm install
     ```
+    This also applies the Paged.js patch in `patches/`, which is configured in `pnpm-workspace.yaml`. Use pnpm, because npm and yarn skip the patch.
 
 3.  **Setup Static Assets (KaTeX)**:
     To enable offline math rendering, you must copy the KaTeX distribution files into the `public` directory:
@@ -69,9 +71,14 @@ The output will be in the `dist` directory.
 
 ### Testing
 
-Run the test suite with Vitest:
+Run the unit tests with Vitest:
 ```bash
 pnpm test
+```
+
+Run the table pagination tests in a real browser with Playwright. They need Google Chrome, and the PDF check also needs `pdftotext` (it is skipped if missing):
+```bash
+pnpm test:e2e
 ```
 
 ## Technical Stack

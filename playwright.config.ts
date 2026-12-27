@@ -1,0 +1,16 @@
+import { defineConfig } from '@playwright/test';
+
+// Browser tests for table pagination. They need a locally installed Google Chrome.
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: '**/*.e2e.ts',
+  fullyParallel: true,
+  workers: 6,
+  timeout: 60_000,
+  use: { baseURL: 'http://127.0.0.1:4317', channel: 'chrome', viewport: { width: 1400, height: 1000 } },
+  webServer: {
+    command: 'pnpm exec vite --host 127.0.0.1 --port 4317 --strictPort',
+    url: 'http://127.0.0.1:4317',
+    reuseExistingServer: false,
+  },
+});

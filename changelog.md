@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.7.0] - 2026-12-27
+
+### Added
+- **Style Settings**: "Repeat table header on every page" (Colors tab, Tables section), on by default
+- **Tables**: wide tables shrink to fit the page, and column widths stay the same on every page
+- **Page Preview / Export**: warning when content may be missing or cut off, and an error message with a retry button when the preview fails
+- **Tests**: browser tests for table pagination (`pnpm test:e2e`)
+
+### Changed
+- **Tables**: rows taller than a quarter of the page split across pages; shorter rows stay whole
+- **Tables**: a heading moves to the next page together with its table
+- **Project**: pnpm settings moved from `package.json` to `pnpm-workspace.yaml`
+
+### Fixed
+- **Tables**: rows disappeared at page ends in long tables when the header repeated
+- **Tables**: a heading was left alone on a page while its table started on the next one
+- **Tables**: rows taller than a page, and long tables in quotes or callouts, lost content or gave a blank preview
+- **Tables**: merged cells (`rowspan`) shifted other cells into the wrong column
+- **Export**: the PagedJS patch was not installed with current pnpm versions, causing blank previews and failed exports
+- **Export**: some documents ended with an empty page
+
 ## [0.6.8] - 2026-06-25
 
 ### Added

@@ -34,6 +34,7 @@ export interface StyleSettings {
     tableHeaderBg: string;
     tableHeaderColor: string;
     tableStripeColor: string;
+    tableRepeatHeader: boolean;
 
     // Layout
     maxContentWidth: number; // in px (600-1200)
@@ -90,6 +91,7 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     tableHeaderBg: '#f1f5f9',
     tableHeaderColor: '#475569',
     tableStripeColor: '#fafbfc',
+    tableRepeatHeader: true,
     maxContentWidth: 900,
     paragraphAlign: 'left',
     orientation: 'portrait',

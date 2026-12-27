@@ -179,6 +179,7 @@ function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>
         next.codeBgColor = d.codeBgColor; next.codeTextColor = d.codeTextColor;
         next.tableBorderColor = d.tableBorderColor; next.tableHeaderBg = d.tableHeaderBg;
         next.tableHeaderColor = d.tableHeaderColor; next.tableStripeColor = d.tableStripeColor;
+        next.tableRepeatHeader = d.tableRepeatHeader;
         next.linkColor = d.linkColor;
     }
     if (sections.has('callouts')) {
@@ -628,6 +629,18 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                         value={localSettings.tableBorderColor}
                                         onChange={(v) => update({ tableBorderColor: v })}
                                     />
+                                    <label className="flex items-center justify-between gap-3 p-4 bg-white border border-gray-200 rounded-2xl">
+                                        <div>
+                                            <p className="text-sm font-medium text-gray-800">Repeat table header on every page</p>
+                                            <p className="text-xs text-gray-500">Shows the column names again when a table continues on a new page.</p>
+                                        </div>
+                                        <input
+                                            type="checkbox"
+                                            checked={localSettings.tableRepeatHeader}
+                                            onChange={(e) => update({ tableRepeatHeader: e.target.checked })}
+                                            className="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                    </label>
                                 </div>
                             </div>
                         </div>

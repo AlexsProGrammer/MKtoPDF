@@ -25,3 +25,6 @@ dist-ssr
 
 # Static
 public/*
+# Playwright
+test-results
+playwright-report

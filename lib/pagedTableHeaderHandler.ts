@@ -1,63 +1,30 @@
-/**
- * Repeats a table's `<thead>` at the top of each continuation page when the
- * table splits across pages during PagedJS pagination.
- *
- * PagedJS 0.4.3 has no built-in support for this (`rebuildAncestors` only
- * clones the ancestor chain of the break point — `<table>` + `<tbody>` —
- * never a sibling `<thead>`). This module registers a custom PagedJS
- * `Handler` (its public plugin API) that runs after each page is laid out,
- * finds any table that was split onto this page (marked by PagedJS with
- * `data-split-from="<original data-ref>"`), and — if it doesn't already
- * have a `<thead>` — clones the original table's `<thead>` and prepends it.
- *
- * `registerHandlers` mutates a module-level array shared by every
- * `Previewer` instance created from the same `pagedjs` module, so this must
- * only be called once for the app's lifetime; `ensureTableHeaderRepeatHandlerRegistered`
- * guards against duplicate registration (which would duplicate the header).
- */
-
+/** Repeats a table header on continuation pages, during layout so its height is counted. */
+export const MAX_REPEATED_HEADER_RATIO = 0.3;
 let registered = false;
-
 export async function ensureTableHeaderRepeatHandlerRegistered(): Promise<void> {
-  if (registered) {
-    return;
-  }
+  if (registered) return;
   registered = true;
-
   try {
     const { Handler, registerHandlers } = await import('pagedjs/dist/paged.js');
-
     class TableHeaderRepeatHandler extends Handler {
-      afterPageLayout(pageElement: HTMLElement, _page: unknown, _breakToken: unknown, chunker: any) {
-        const splitTables = pageElement.querySelectorAll('table[data-split-from]');
-
-        splitTables.forEach((table) => {
-          if (table.querySelector(':scope > thead')) {
-            return;
-          }
-
-          const originalRef = table.getAttribute('data-split-from');
-          if (!originalRef || !chunker?.source?.querySelector) {
-            return;
-          }
-
-          const originalTable = chunker.source.querySelector(`[data-ref="${originalRef}"]`);
-          const originalThead = originalTable?.querySelector(':scope > thead');
-          if (!originalThead) {
-            return;
-          }
-
-          const clonedThead = originalThead.cloneNode(true) as HTMLElement;
-          table.insertBefore(clonedThead, table.firstChild);
-        });
+      renderNode(clone: Node) {
+        const el = clone.nodeType === 1 ? (clone as Element) : clone.parentElement;
+        const table = el?.closest('table[data-split-from][data-repeat-header]');
+        if (!table || table.querySelector(':scope > thead')) return;
+        const ref = table.getAttribute('data-split-from');
+        const thead = (this as any).chunker.source.querySelector(`[data-ref="${ref}"]`)?.querySelector(':scope > thead');
+        if (!thead) return;
+        const copy = thead.cloneNode(true) as HTMLElement;
+        copy.setAttribute('data-repeated-header', '');
+        [copy, ...Array.from(copy.querySelectorAll('[data-ref]'))].forEach((n) => n.removeAttribute('data-ref'));
+        [copy, ...Array.from(copy.querySelectorAll('[id]'))].forEach((n) => n.removeAttribute('id'));
+        table.insertBefore(copy, table.firstChild);
+        const page = table.closest('.pagedjs_page_content');
+        if (page && copy.getBoundingClientRect().height > page.getBoundingClientRect().height * MAX_REPEATED_HEADER_RATIO) {
+          copy.remove(); table.removeAttribute('data-repeat-header');
+        }
       }
     }
-
     registerHandlers(TableHeaderRepeatHandler);
-  } catch (err) {
-    // Non-fatal: pagination still works without a repeating header, just
-    // without this cosmetic enhancement.
-    console.warn('Failed to register PagedJS table header repeat handler:', err);
-    registered = false;
-  }
+  } catch (err) { console.warn('Failed to register PagedJS table header repeat handler:', err); registered = false; }
 }
