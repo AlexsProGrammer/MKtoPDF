@@ -61,7 +61,13 @@ export function parseInternalImageId(url: string): string | null {
 
   // Normalization handles browser/parser URL canonicalization differences.
   const withoutQueryHash = rawId.split('#')[0].split('?')[0];
-  const normalized = decodeURIComponent(withoutQueryHash)
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(withoutQueryHash);
+  } catch {
+    return null;
+  }
+  const normalized = decoded
     .replace(/^\/\/+/, '')
     .replace(/^\/+/, '')
     .replace(/\/+$/, '')
