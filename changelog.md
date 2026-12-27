@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.1] - 2026-12-27
+
+### Security
+- **Documents**: a pasted document can no longer run scripts through diagram or math blocks, callout titles, or math in sequence diagram labels
+- **Export**: a document title can no longer add HTML to the print page, also when `{doc_name}` is used in a header or footer
+- **Dependencies**: updated `mermaid` to 10.9.8 and `dompurify` to 3.5.2
+- **Dev server**: only reachable from this computer by default (use `pnpm dev --host` to open it to the network)
+- **Hosting**: recommended security headers for nginx in `docs/nginx-security.conf`; they must be added to the web server by hand
+
+### Changed
+- **Diagrams**: Mermaid now runs in strict mode, so links and click actions inside diagrams no longer work
+
+### Fixed
+- **Callouts**: formatting such as **bold** in titles was lost
+
 ## [0.7.0] - 2026-12-27
 
 ### Added
