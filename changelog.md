@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.8.0] - 2026-12-27
+
+**Before you update:** images and fonts are moved to a new place in the browser. If you go back to an older version afterwards, they are not visible there.
+
+### Added
+- **Save status**: "Not saved" with a "Download .md" button and a warning before closing the tab when browser storage is full
+- **Preview**: "Preview not updated" when a document could not be processed
+- **Error screen**: buttons to download your document, reset style settings and reload
+- **Images**: the image window shows the space used, and open tabs stay up to date
+
+### Changed
+- **Storage**: images and custom fonts are stored as files in IndexedDB, so large ones no longer hit the local storage limit
+- **Fonts**: uploads must be `.ttf`, `.otf`, `.woff` or `.woff2` up to 10 MB, and must be a working font
+- **Images**: "Session Images" is now "Images"; uploading several files shows one message
+
+### Fixed
+- **Data loss**: "Saved" was shown although saving had failed
+- **Images**: large images, and images added in another tab, disappeared after a reload
+- **Images**: with `pnpm dev`, stored images could be erased on start
+- **Images**: uploading several files at once produced broken image links
+- **Settings**: damaged stored settings could keep the app from working
+- **Crashes**: errors in the main app showed a blank page
+- **Preview**: a slow, older result could replace a newer one
+
 ## [0.7.2] - 2026-12-27
 
 ### Added

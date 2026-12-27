@@ -13,7 +13,7 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 -   **📑 Professional PDF Export**: Real-time print preview and high-quality PDF generation using Paged.js.
 -   **📊 Multi-Page Tables**: Long tables continue across pages with an optional repeated header, wide tables shrink to fit, and you are warned if content may be cut off.
 -   **📐 Math & Diagrams**: Native support for **LaTeX** (via KaTeX) and **Mermaid.js** diagrams.
--   **💾 Auto-Save**: Persistent draft buffer using LocalStorage so you never lose your progress.
+-   **💾 Auto-Save**: Your text is saved in the browser as you type, images and uploaded fonts are kept in IndexedDB, and you are told if saving fails. Browser storage is not a backup: it can be cleared, and Safari may delete the data of sites that were not used for some time.
 -   **🌐 Offline Ready**: Completely self-contained. No external CDNs required for core functionality.
 -   **🎨 Robust Styling**: Modern, clean UI built with Tailwind CSS.
 
