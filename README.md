@@ -29,8 +29,8 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 
 ### Prerequisites
 
--   [Node.js](https://nodejs.org/) (Latest LTS recommended)
--   [pnpm](https://pnpm.io/) 10 or newer (`npm install -g pnpm`)
+-   [Node.js](https://nodejs.org/) 22.13 or newer
+-   [pnpm](https://pnpm.io/) 10 or newer (`npm install -g pnpm`). It switches to the version named in `package.json`.
 
 ### Supported browsers
 
@@ -50,13 +50,6 @@ A current Chrome, Edge or Firefox, or Safari 16.4 or newer.
     ```
     This also applies the Paged.js patch in `patches/`, which is configured in `pnpm-workspace.yaml`. Use pnpm, because npm and yarn skip the patch.
 
-3.  **Setup Static Assets (KaTeX)**:
-    To enable offline math rendering, you must copy the KaTeX distribution files into the `public` directory:
-    ```bash
-    mkdir -p public
-    cp -r node_modules/katex/dist/* public/
-    ```
-
 ### Development
 
 Start the development server:
@@ -73,17 +66,21 @@ pnpm build
 
 The output will be in the `dist` directory.
 
-### Testing
+### Checks and tests
 
-Run the unit tests with Vitest:
-```bash
-pnpm test
-```
+| Command | What it does |
+|---|---|
+| `pnpm check` | Type check, lint and unit tests |
+| `pnpm typecheck` | TypeScript type check |
+| `pnpm lint` | ESLint. Warnings are allowed for now, errors are not |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm test:e2e` | Browser tests (Playwright) |
+| `pnpm build` | Production build |
+| `pnpm preview` | Serves the production build |
 
-Run the table pagination tests in a real browser with Playwright. They need Google Chrome, and the PDF check also needs `pdftotext` (it is skipped if missing):
-```bash
-pnpm test:e2e
-```
+The browser tests need Google Chrome, and the PDF check also needs `pdftotext` (it is skipped if missing). If they stop with `EMFILE`, the system has run out of file watchers. Use `CHOKIDAR_USEPOLLING=1 pnpm test:e2e`. On a busy computer, tests can time out; `CI=1 pnpm test:e2e` runs fewer of them at once.
+
+GitHub runs these checks on every pull request (`.github/workflows/ci.yml`).
 
 ## Technical Stack
 

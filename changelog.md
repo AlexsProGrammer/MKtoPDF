@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.1] - 2026-12-27
+
+Maintenance release. The app works as before.
+
+### Security
+- **Dependencies**: updated, `pnpm audit` went from 72 findings to 1. The remaining one is a low-severity KaTeX advisory
+
+### Changed
+- **Build**: Vite 6 and Vitest 4.1. Development needs Node.js 22.13 or newer
+- **Code**: TypeScript strict mode, and ESLint
+
+### Added
+- **Scripts**: `pnpm typecheck`, `pnpm lint` and `pnpm check`
+- **GitHub**: automatic checks on pull requests, and weekly dependency updates
+
+### Removed
+- Unused files and packages
+- The KaTeX copy step in the installation, which is not needed
+
 ## [0.8.0] - 2026-12-27
 
 **Before you update:** images and fonts are moved to a new place in the browser. If you go back to an older version afterwards, they are not visible there.
