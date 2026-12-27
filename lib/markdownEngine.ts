@@ -69,7 +69,6 @@ export function sanitizeHtml(rawHtml: string): string {
   return DOMPurify.sanitize(rawHtml, { ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP });
 }
 
-import renderMathInElement from 'katex/contrib/auto-render';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
@@ -97,18 +96,7 @@ function hexToRgba(hex: string, alpha: number): string | null {
  */
 export function renderMathInContainer(container: HTMLElement): void {
   try {
-    // 1. Use auto-render for delimiters if they exist in text nodes (less likely with remark-math but good fallback)
-    renderMathInElement(container, {
-      delimiters: [
-        { left: '$$', right: '$$', display: true },
-        { left: '$', right: '$', display: false },
-        { left: '\\(', right: '\\)', display: false },
-        { left: '\\[', right: '\\]', display: true }
-      ],
-      throwOnError: false,
-    });
-
-    // 2. Explicitly handle remark-math output which puts math in <code> tags
+    // Explicitly handle remark-math output which puts math in <code> tags
     // remark-math + remark-rehype produces:
     //   Inline: <code class="language-math math-inline">...</code>
     //   Block:  <pre><code class="language-math math-display">...</code></pre>
@@ -148,6 +136,23 @@ export function renderMathInContainer(container: HTMLElement): void {
   } catch (error) {
     console.error('KaTeX rendering error:', error);
   }
+}
+
+/** Expands worksheet placeholders into rows. Rows stay separate blocks so they can break across pages. */
+export function renderWorksheets(container: HTMLElement): void {
+  container.querySelectorAll<HTMLElement>('.md-ws-lines, .md-ws-grid').forEach((el) => {
+    const rows = Math.min(500, Math.max(1, Number(el.dataset.wsRows) || 1));
+    const row = document.createElement('div');
+    row.className = 'md-ws-row';
+    if (el.classList.contains('md-ws-grid')) {
+      const cells = Array.from({ length: 100 }, (_, i) => `M${i + 1} 0V1`).join('');
+      row.innerHTML = `<svg viewBox="0 0 100 1" preserveAspectRatio="xMinYMin slice" aria-hidden="true"><path d="${cells}"/></svg>`;
+    }
+    el.replaceChildren(...Array.from({ length: rows }, () => row.cloneNode(true)));
+  });
+  container.querySelectorAll<HTMLElement>('.md-ws-space').forEach((el) => {
+    el.style.setProperty('--ws-rows', String(Number(el.dataset.wsRows) || 1));
+  });
 }
 
 /** Moves the paragraph's nodes into "first line" and "everything after the first line break". */
@@ -563,6 +568,7 @@ export async function postProcessHtml(
   // then code labels, then math.
   normalizeTablesForPagination(container, settings?.tableRepeatHeader ?? true);
   normalizeTableCellLineBreaks(container);
+  renderWorksheets(container);
   transformCallouts(container, settings);
   await renderMermaidDiagrams(container);
   addCodeLanguageLabels(container, settings);

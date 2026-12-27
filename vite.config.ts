@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: [
         { find: '@', replacement: path.resolve(__dirname, '.') },
+        // The browser version of this package needs a DOM, which workers do not have.
+        { find: /^decode-named-character-reference$/, replacement: path.resolve(__dirname, 'node_modules/decode-named-character-reference/index.js') },
         { find: /^pagedjs$/, replacement: path.resolve(__dirname, 'node_modules/pagedjs/dist/paged.js') },
         { find: /^pagedjs\/dist\/paged\.js$/, replacement: path.resolve(__dirname, 'node_modules/pagedjs/dist/paged.js') },
       ]

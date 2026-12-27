@@ -1,4 +1,16 @@
 /**
+ * A leading `---` can also be an ordinary ruler, so the block counts as front matter
+ * only if it is closed and every line in it looks like YAML.
+ */
+function startsWithFrontMatter(content: string): boolean {
+    const [first, ...rest] = content.split(/\r?\n/);
+    const end = rest.findIndex((line) => /^---\s*$/.test(line));
+    if (!/^---\s*$/.test(first) || end < 1) return false;
+    const key = /^[^\s:#-][^:]*:(\s|$)/;
+    return key.test(rest[0]) && rest.slice(0, end).every((line) => key.test(line) || /^(\s.*|-(\s.*)?|#.*)?$/.test(line));
+}
+
+/**
  * Transforms Markdown to raw HTML string.
  * This function runs in a Worker (no DOM). KaTeX rendering is deferred to the main thread.
  * 
@@ -19,7 +31,9 @@ export async function parseMarkdown(content: string): Promise<string> {
         const { default: rehypeRaw } = await import('rehype-raw');
         const { default: rehypeHighlight } = await import('rehype-highlight');
         const { default: rehypeStringify } = await import('rehype-stringify');
-        const { extractAndProtectHtml } = await import('./markdownPreprocess');
+        const { default: remarkFrontmatter } = await import('remark-frontmatter');
+        const { rehypeHeadingIds } = await import('./headingIds');
+        const { extractAndProtectHtml, restoreHtml } = await import('./markdownPreprocess');
 
         // 1. Extract raw HTML tags and replace with text markers
         //    For paired tags: MKTOPDF_OPEN_N content MKTOPDF_CLOSE_N
@@ -28,30 +42,22 @@ export async function parseMarkdown(content: string): Promise<string> {
         const { markdown: cleanMarkdown, htmlMap } = extractAndProtectHtml(content);
 
         // 2. Process the cleaned markdown through the remark/rehype pipeline
-        const file = await unified()
-            .use(remarkParse)
+        const processor = unified().use(remarkParse);
+        // Front matter is metadata and is not printed.
+        if (startsWithFrontMatter(content)) processor.use(remarkFrontmatter, ['yaml']);
+        const file = await processor
             .use(remarkGfm)
             .use(remarkMath)
             .use(remarkRehype, { allowDangerousHtml: true })
             .use(rehypeRaw)
+            .use(rehypeHeadingIds)
             // rehype-highlight has no DOM dependency — safe for Worker
             .use(rehypeHighlight, { ignoreMissing: true, plainText: ['mermaid', 'math'] } as any)
             // NOTE: rehype-katex removed — it requires DOM. KaTeX renders on main thread.
             .use(rehypeStringify)
             .process(cleanMarkdown);
 
-        let htmlOutput = String(file);
-
-        // 3. Restore HTML tags from text markers
-        //    Zero-padded 6-digit counter prevents marker prefix collision (e.g., HTMLTAG000001)
-        //    Negative lookahead (?!\d) as defense-in-depth against partial matches
-        htmlMap.forEach((htmlContent, marker) => {
-            const escapedMarker = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            // (?!\d) prevents matching HTMLTAG000001 when looking for HTMLTAG000000
-            htmlOutput = htmlOutput.replace(new RegExp(escapedMarker + '(?!\\d)', 'g'), htmlContent);
-        });
-
-        return htmlOutput;
+        return restoreHtml(String(file), htmlMap);
     } catch (error) {
         console.error("Markdown parsing error:", error);
         // Return a visible error block in the HTML output

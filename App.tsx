@@ -10,6 +10,7 @@ import { EditorView } from '@codemirror/view';
 import { sanitizeHtml } from './lib/markdownEngine';
 import { preprocessMarkdown } from './lib/markdownPreprocess';
 import { parseMarkdown } from './lib/markdownParser';
+import { WORKSHEET_CSS, worksheetVars } from './lib/worksheetCss';
 import { useExport } from './hooks/useExport';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { ViewMode } from './types';
@@ -134,17 +135,7 @@ const App: React.FC = () => {
       el.id = styleId;
       document.head.appendChild(el);
     }
-    el.textContent = [
-      ':root {',
-      `  --ws-line-height: ${styleSettings.worksheetLineHeightMm ?? 7}mm;`,
-      `  --ws-grid-size: ${styleSettings.worksheetGridSizeMm ?? 5}mm;`,
-      `  --ws-line-color: ${styleSettings.worksheetLineColor || '#aaaaaa'};`,
-      `  --ws-grid-color: ${styleSettings.worksheetGridColor || '#cccccc'};`,
-      `  --ws-border-color: ${styleSettings.worksheetBorderColor || '#bbbbbb'};`,
-      `  --ws-space-border-style: ${styleSettings.worksheetSpaceBorder || 'dashed'};`,
-      '}',
-      '.md-ws-space, .md-ws-lines, .md-ws-grid { display: block; break-inside: avoid; page-break-inside: avoid; }',
-    ].join('\n');
+    el.textContent = `:root {${worksheetVars(styleSettings)}}\n${WORKSHEET_CSS}`;
   }, [
     styleSettings.worksheetLineHeightMm,
     styleSettings.worksheetGridSizeMm,

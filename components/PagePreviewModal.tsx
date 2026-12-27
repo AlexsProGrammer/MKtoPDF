@@ -5,6 +5,7 @@ import { buildPageRules, hasCustomHeaderFooter } from '../lib/headerFooter';
 import { postProcessHtml } from '../lib/markdownEngine';
 import { Previewer } from 'pagedjs';
 import { PAGED_TABLE_CSS, checkPagination, registerTableHandlers, toPagedContent } from '../lib/pagedDocument';
+import { WORKSHEET_CSS, worksheetVars } from '../lib/worksheetCss';
 import { replaceInternalImageSources } from '../lib/sessionImages';
 
 const A4_DIMENSIONS_MM = {
@@ -201,7 +202,10 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
       :root {
         --md-export-content-width: ${geometry.contentWidthMm}mm;
+        ${worksheetVars(settings)}
       }
+
+      ${WORKSHEET_CSS}
 
       /* Essential PagedJS Styles */
       .pagedjs_page {

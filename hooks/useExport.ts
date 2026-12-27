@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import { StyleSettings, stylesToCSSVars, resolveFontFamily, buildFontFaceRules } from '../lib/styleSettings';
 import { buildPageRules, hasCustomHeaderFooter } from '../lib/headerFooter';
+import { WORKSHEET_CSS, worksheetVars } from '../lib/worksheetCss';
 import { inlineImageSourcesForExport } from '../lib/sessionImages';
 
 const A4_DIMENSIONS_MM = {
@@ -236,9 +237,6 @@ export const useExport = () => {
         maxContentWidthPx: settings.maxContentWidth,
       });
 
-      const wsGridSizeMm = settings.worksheetGridSizeMm ?? 5;
-      const wsGridColor  = settings.worksheetGridColor  || '#cccccc';
-
       const pagedStyles = `
         ${buildFontFaceRules(settings.customFonts)}
 
@@ -247,27 +245,10 @@ export const useExport = () => {
         :root {
           --md-export-content-width: ${geometry.contentWidthMm}mm;
           --md-export-content-height: ${geometry.contentHeightMm}mm;
-          --ws-line-height: ${settings.worksheetLineHeightMm ?? 7}mm;
-          --ws-grid-size: ${settings.worksheetGridSizeMm ?? 5}mm;
-          --ws-line-color: ${settings.worksheetLineColor || '#aaaaaa'};
-          --ws-grid-color: ${settings.worksheetGridColor || '#cccccc'};
-          --ws-border-color: ${settings.worksheetBorderColor || '#bbbbbb'};
-          --ws-space-border-style: ${settings.worksheetSpaceBorder || 'dashed'};
+          ${worksheetVars(settings)}
         }
 
-        .md-ws-space, .md-ws-lines, .md-ws-grid { display: block; break-inside: avoid; page-break-inside: avoid; }
-
-        /* Karo-Muster — column divs carry border-right for vertical lines. No
-           background-image at all; borders always render correctly in PDF/print.
-           Override CSS-variable widths with concrete mm values so the PDF renderer
-           doesn't need to resolve any custom properties for layout. */
-        .md-ws-grid-row { display: flex !important; overflow: hidden !important; }
-        .md-ws-grid-row > div {
-          width: ${wsGridSizeMm}mm !important;
-          min-width: ${wsGridSizeMm}mm !important;
-          flex: 0 0 ${wsGridSizeMm}mm !important;
-          border-right-color: ${wsGridColor} !important;
-        }
+        ${WORKSHEET_CSS}
 
         .pagedjs_page {
           background-color: ${bgColor};

@@ -45,35 +45,25 @@ describe('markdownPreprocess highlight behavior', () => {
 });
 
 describe('markdownPreprocess worksheet elements', () => {
-  it('converts :::space[3]::: to a block div', () => {
+  it('converts :::space[3]::: to a placeholder', () => {
     const out = preprocessMarkdown(':::space[3]:::');
-    expect(out).toContain('class="md-ws-space"');
-    expect(out).toContain('calc(3 * var(--ws-line-height');
+    expect(out).toContain('class="md-ws-space" data-ws-rows="3"');
   });
 
-  it('converts :::lines[5]::: to a ruled-lines div', () => {
+  it('converts :::lines[5]::: to a placeholder', () => {
     const out = preprocessMarkdown(':::lines[5]:::');
-    expect(out).toContain('class="md-ws-lines"');
-    expect(out).toContain('height:var(--ws-line-height, 7mm)');
-    expect(out).toContain('border-bottom');
-    // Should produce exactly 5 row divs
-    expect((out.match(/height:var\(--ws-line-height/g) ?? []).length).toBe(5);
+    expect(out).toContain('class="md-ws-lines" data-ws-rows="5"');
   });
 
-  it('converts :::grid[4]::: to a grid div', () => {
+  it('converts :::grid[4]::: to a placeholder', () => {
     const out = preprocessMarkdown(':::grid[4]:::');
-    expect(out).toContain('class="md-ws-grid"');
-    expect(out).toContain('height:var(--ws-grid-size, 5mm)');
-    // Should produce exactly 4 row divs
-    expect((out.match(/height:var\(--ws-grid-size/g) ?? []).length).toBe(4);
+    expect(out).toContain('class="md-ws-grid" data-ws-rows="4"');
   });
 
   it('merges consecutive same-type worksheet blocks into one', () => {
     const out = preprocessMarkdown(':::lines[3]:::\n:::lines[2]:::');
-    // Merged: exactly one outer element
     expect((out.match(/md-ws-lines/g) ?? []).length).toBe(1);
-    // Merged: 5 row divs total (3+2)
-    expect((out.match(/height:var\(--ws-line-height/g) ?? []).length).toBe(5);
+    expect(out).toContain('data-ws-rows="5"');
   });
 
   it('does not merge different worksheet types', () => {

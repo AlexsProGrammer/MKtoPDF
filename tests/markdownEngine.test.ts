@@ -17,7 +17,7 @@ describe('Markdown Engine', () => {
   it('should render basic markdown correctly', async () => {
     const input = '# Hello World';
     const output = await processMarkdown(input);
-    expect(output).toContain('<h1>Hello World</h1>');
+    expect(output).toContain('<h1 id="md-h-hello-world">Hello World</h1>');
   });
 
   it('should render GFM tables', async () => {
