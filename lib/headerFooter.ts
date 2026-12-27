@@ -25,6 +25,8 @@ function escapeCssString(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
+    // The rules are written into a <style> element, which "</style>" would close.
+    .replace(/</g, '\\3C ')
     .replace(/\r\n|\r|\n/g, '\\A ');
 }
 

@@ -610,7 +610,7 @@ ${PAGED_TABLE_CSS}
       doc.write(`<!DOCTYPE html>
 <html>
 <head>
-  <title>${title}</title>
+  <title></title>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   ${existingStyles}
@@ -625,6 +625,8 @@ ${PAGED_TABLE_CSS}
 </body>
 </html>`);
       doc.close();
+      // Set as text, never as markup. Browsers suggest it as the PDF file name.
+      doc.title = title;
 
       // Wait for content to render, then trigger print
       await new Promise<void>((resolve) => {
