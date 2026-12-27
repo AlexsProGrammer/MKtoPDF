@@ -5,5 +5,6 @@ allowBuilds:
 overrides:
   '@codemirror/state': 6.5.4
   '@codemirror/view': 6.39.14
+  dompurify: 3.5.2
 patchedDependencies:
   pagedjs: patches/pagedjs.patch
