@@ -5,7 +5,8 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
   fullyParallel: true,
-  workers: 6,
+  // CI machines have few cores, and tests time out when they have to share them.
+  workers: process.env.CI ? 2 : 6,
   timeout: 60_000,
   use: { baseURL: 'http://127.0.0.1:4317', channel: 'chrome', viewport: { width: 1400, height: 1000 } },
   webServer: {
