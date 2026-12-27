@@ -609,6 +609,8 @@ ${PAGED_TABLE_CSS}
       // Set as text, never as markup. Browsers suggest it as the PDF file name.
       doc.title = title;
 
+      const printFrame = iframe;
+
       // Wait for content to render, then trigger print
       await new Promise<void>((resolve) => {
         const onLoad = async () => {
@@ -639,7 +641,7 @@ ${PAGED_TABLE_CSS}
         if (doc.readyState === 'complete') {
           onLoad();
         } else {
-          iframe.addEventListener('load', onLoad);
+          printFrame.addEventListener('load', onLoad);
         }
       });
 
