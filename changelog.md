@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.8.3] - 2026-12-28
+
+Diagrams fit the page, typing stays smooth in long documents, and the app loads faster.
+
+### Added
+- **Diagrams**: a typing error is shown at the diagram, and you are asked before a broken diagram is exported
+- **Page Preview and export**: a warning when a diagram had to be made much smaller to fit the page
+- **Loading**: a "Try again" button when a part of the app cannot be loaded
+
+### Changed
+- **Speed**: only the parts of the preview that changed are rebuilt. In a 195 KB test document, typing no longer blocks the page for more than 50 ms at a time
+- **First load**: diagrams, math, page layout and some windows are loaded when first needed. The download at startup is about a third smaller
+- **Style settings**: saved shortly after your last change instead of on every slider step
+- **Page break lines**: measured at the width of the paper and labelled "about page 2". After Page Preview they also show the real number of pages
+
+### Fixed
+- **Diagrams**: a diagram taller than a page pushed the following text out of the document
+- **Diagrams**: a diagram near the end of a page could be cut in two, lose its colors and leave a nearly empty page
+- **Diagrams**: every typing error added a "Syntax error" graphic below the app
+- **Images**: a very tall image is now limited to the page
+- **Page break lines**: they were drawn slightly too high
+
 ## [0.8.2] - 2026-12-28
 
 Page Preview and export now share one print process and one stylesheet.
