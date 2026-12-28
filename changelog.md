@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.9.0] - 2026-12-28
+
+Formatting works on any selection, can be undone with a second click and has keyboard shortcuts.
+
+### Added
+- **Shortcuts**: bold, italic, underline, strikethrough, inline code, link, headings, paragraph and lists. The keyboard button in the header lists them, and tooltips show them
+- **Toolbar**: buttons are highlighted when the cursor is in that format, and the paragraph button shows the format of the line
+- **Image menu**: "Upload image", "From web address" and "Manage images"
+- **Menus**: arrow keys, `Home`, `End` and `Esc` work, and menus stay inside the window
+
+### Changed
+- **Second click**: bold, italic, other inline formats, links, lists, headings, quotes and alignment are removed again
+- **Color, size and font**: change the existing setting instead of adding another one. "Normal" and "Default" remove it
+- **Inserted blocks**: horizontal line, table, page break and worksheet elements go after the current line with empty lines around them, and no longer replace the selection
+- **Language**: the worksheet menu and settings are in English
+
+### Fixed
+- **Block formats**: on several lines only the first one was changed, and the space after `#` or `-` was missing
+- **Paragraph style "P"**: added text to a heading instead of removing the heading
+- **Alignment**: Markdown inside aligned text was not formatted
+- **Horizontal line**: could turn the line above into a heading
+- **Keyboard focus**: was lost on toolbar buttons whenever the app redrew
+
 ## [0.8.3] - 2026-12-28
 
 Diagrams fit the page, typing stays smooth in long documents, and the app loads faster.

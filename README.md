@@ -26,6 +26,8 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 
 The app shows these settings when you export, and the **?** button next to **Export** opens them again. `Ctrl+P` (`Cmd+P` on a Mac) starts the export.
 
+Formatting has shortcuts too, such as `Ctrl+B` for bold and `Ctrl+Alt+1` for a heading. The keyboard button next to **?** lists all of them.
+
 
 ## Getting Started
 
