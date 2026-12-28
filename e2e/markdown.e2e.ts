@@ -103,7 +103,7 @@ test('text color and font size from the toolbar show only the text', async ({ pa
   await editor.click();
   await page.keyboard.press('Control+a');
   await page.getByTitle('Font Size').click();
-  await page.getByRole('button', { name: /24/ }).first().click();
+  await page.getByRole('menuitem', { name: '24px' }).click();
   await expect(editor).toContainText('font-size');
   await expect(editor).toContainText('color');
   await expect(page.locator('.prose-preview').first()).toHaveText('hello');

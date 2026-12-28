@@ -7,7 +7,7 @@ interface DialogProps {
   actions: React.ReactNode;
 }
 
-const Dialog: React.FC<DialogProps> = ({ title, onCancel, children, actions }) => (
+export const Dialog: React.FC<DialogProps> = ({ title, onCancel, children, actions }) => (
   // Above Page Preview and the image window.
   <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
     <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
@@ -20,7 +20,7 @@ const Dialog: React.FC<DialogProps> = ({ title, onCancel, children, actions }) =
 );
 
 const secondary = 'px-4 py-2 text-sm font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50';
-const primary = 'px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700';
+export const primary = 'px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700';
 
 export const MissingImagesDialog: React.FC<{ names: string[]; onAnswer: (choice: 'export' | 'open' | 'cancel') => void }> = ({ names, onAnswer }) => (
   <Dialog

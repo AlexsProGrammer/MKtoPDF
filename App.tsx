@@ -15,8 +15,9 @@ import { useImages } from './hooks/useImages';
 import { useStyleSettings } from './hooks/useStyleSettings';
 import { useMarkdownPreview } from './hooks/useMarkdownPreview';
 import { SaveStatus } from './components/SaveStatus';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { ViewMode } from './types';
-import { HelpCircle, Printer, RefreshCw, Palette, Edit2, Link as LinkIcon, Unlink, FileText, Ruler } from 'lucide-react';
+import { HelpCircle, Keyboard, Printer, RefreshCw, Palette, Edit2, Link as LinkIcon, Unlink, FileText, Ruler } from 'lucide-react';
 import clsx from 'clsx';
 import { toast } from 'sonner';
 import { buildInternalImageUrl } from './lib/sessionImages';
@@ -129,6 +130,8 @@ const App: React.FC = () => {
     []
   );
   const [editorView, setEditorView] = useState<EditorView | null>(null);
+  const [formats, setFormats] = useState('{"block":"paragraph","inline":[],"align":null}');
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   
   // Modal states
@@ -252,6 +255,8 @@ const App: React.FC = () => {
     [uploadImages, insertImages]
   );
 
+  const toggleWordWrap = useCallback(() => setWordWrap((v) => !v), [setWordWrap]);
+
   const handleExport = () => {
     // OLD BUGGY WAY: reading innerHTML from the DOM (which is already processed) causing double-processing
     // NEW FIX: use the raw sanitized HTML from the worker
@@ -349,6 +354,7 @@ const App: React.FC = () => {
           />
         )}
         {isPrintHelpOpen && <PrintHelpDialog onClose={() => setIsPrintHelpOpen(false)} />}
+        {isShortcutsOpen && <ShortcutsDialog onClose={() => setIsShortcutsOpen(false)} />}
 
         {/* Header */}
         <header className="h-14 bg-white border-b border-gray-200 flex items-center px-4 justify-between shadow-sm z-10 flex-shrink-0">
@@ -467,6 +473,14 @@ const App: React.FC = () => {
             </button>
 
             <button
+              onClick={() => setIsShortcutsOpen(true)}
+              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+              title="Keyboard shortcuts"
+            >
+              <Keyboard size={16} />
+            </button>
+
+            <button
               onClick={() => setIsPrintHelpOpen(true)}
               className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
               title="Print help"
@@ -502,11 +516,13 @@ const App: React.FC = () => {
             {/* Toolbar - Only visible in editor/split mode */}
             <Toolbar 
               editorView={editorView}
-              onOpenImageManager={() => setIsImageManagerOpen(true)}
+              formats={formats}
+              onOpenImageManager={openImageManager}
+              onUploadImages={handleUploadFiles}
               customFonts={fonts}
               onUploadFont={uploadFont}
               wordWrap={wordWrap}
-              onToggleWordWrap={() => setWordWrap((v) => !v)}
+              onToggleWordWrap={toggleWordWrap}
               orientation={orientation}
               onOrientationChange={setOrientation}
             />
@@ -517,6 +533,7 @@ const App: React.FC = () => {
                 onChange={setMarkdownInput}
                 onEditorMount={setEditorView}
                 wordWrap={wordWrap}
+                onFormatsChange={setFormats}
               />
             </div>
           </div>

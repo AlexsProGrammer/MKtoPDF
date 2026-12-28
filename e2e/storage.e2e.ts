@@ -23,9 +23,12 @@ async function seed(page: Page, entries: Record<string, string>) {
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
   }, entries);
 }
-const openImages = (page: Page) => page.getByTitle('Upload / Manage Images').click();
+const openImages = async (page: Page) => {
+  await page.getByTitle('Image', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Manage images' }).click();
+};
 const upload = (page: Page, files: ReturnType<typeof png>[]) =>
-  page.locator('input[type=file][multiple]').setInputFiles(files);
+  page.locator('.fixed input[type=file][multiple]').setInputFiles(files);
 const thumbnail = (page: Page, name: string) => page.locator(`img[alt="${name}"]`);
 const loaded = (page: Page, name: string) =>
   expect.poll(() => thumbnail(page, name).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
