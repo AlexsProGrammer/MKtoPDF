@@ -135,7 +135,7 @@ test('a window that cannot be loaded can be tried again', async ({ page }) => {
   await expect(page.getByText('Style settings could not be loaded.')).toBeVisible();
   offline = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('button', { name: 'Colors' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Colors' })).toBeVisible();
 });
 
 test('page break lines suggest about the real number of pages', async ({ page }) => {
@@ -143,7 +143,9 @@ test('page break lines suggest about the real number of pages', async ({ page })
   const section = (i: number) =>
     `## Section ${i}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(8)}\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |`;
   await open(page, `${Array.from({ length: 25 }, (_, i) => section(i + 1)).join('\n\n')}\n\nEND`);
-  await page.getByTitle('Show Page Break Lines').click();
+  // At this width the switch is in the menu.
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Page break lines' }).click();
   const lines = page.locator('.page-break-indicator');
   await expect(lines.first()).toBeAttached();
   const suggested = (await lines.count()) + 1;

@@ -168,14 +168,16 @@ test('PDF file contains every row', async ({ page, context }) => {
 
 test('header repetition setting is saved and applied', async ({ page }) => {
   const markdown = '# Head\n\n' + table(60);
+  // Before the first load, which would otherwise save the example as the document.
+  await page.addInitScript((md) => {
+    if (!localStorage.getItem('MD_DRAFT_BUFFER')) localStorage.setItem('MD_DRAFT_BUFFER', md);
+  }, JSON.stringify(markdown));
   await page.goto('/');
-  await page.evaluate((md) => localStorage.setItem('MD_DRAFT_BUFFER', md), JSON.stringify(markdown));
-  await page.reload();
   await expect(page.locator('.prose-preview').first()).toContainText('R060', { timeout: 20_000 });
 
   const openColors = async () => {
     await page.getByTitle('Style Settings').click();
-    await page.getByRole('button', { name: 'Colors' }).click();
+    await page.getByRole('tab', { name: 'Colors' }).click();
     return page.getByRole('checkbox', { name: /Repeat table header/ });
   };
 

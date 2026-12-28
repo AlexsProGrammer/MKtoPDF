@@ -239,8 +239,8 @@ test('printing from the browser menu shows a hint instead of the app', async ({ 
 test('a color that is not valid is marked and not applied', async ({ page }) => {
   await open(page, '# Heading');
   await page.getByTitle('Style Settings').click();
-  await page.getByRole('button', { name: 'Colors' }).click();
-  const field = page.getByRole('textbox', { name: 'Accent Color' });
+  await page.getByRole('tab', { name: 'Colors' }).click();
+  const field = page.getByRole('textbox', { name: 'Accent Color, code' });
   await field.fill('red; }');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('.prose-preview h1')).toHaveCSS('border-bottom-color', 'rgb(79, 70, 229)');
