@@ -1,4 +1,5 @@
 import { escapeCssString } from './cssText';
+import { FONT_FAMILIES, type FontKey } from './fonts';
 
 /** An uploaded font. The file is in the database; `url` points to it while the app is open. */
 export interface CustomFont {
@@ -117,25 +118,15 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     worksheetBorderColor: '#bbbbbb',
 };
 
-const FONT_FAMILIES: Record<string, string> = {
-    sans: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif",
-    serif: "'Georgia', 'Times New Roman', serif",
-    mono: "'Fira Code', 'JetBrains Mono', ui-monospace, monospace",
-    arial: 'Arial, Helvetica, sans-serif',
-    'times-new-roman': "'Times New Roman', Times, serif",
-    'courier-new': "'Courier New', Courier, monospace",
-    verdana: 'Verdana, Geneva, sans-serif',
-};
-
 /**
  * Resolve a font key ('sans', 'serif', 'mono', or a custom font name) to a CSS font-family value.
  */
 export function resolveFontFamily(key: string, customFonts: CustomFont[] = []): string {
-    if (FONT_FAMILIES[key]) return FONT_FAMILIES[key];
+    if (Object.hasOwn(FONT_FAMILIES, key)) return FONT_FAMILIES[key as FontKey].stack;
     // Custom font — the @font-face name is the font name itself
     const custom = customFonts.find((f) => f.name === key);
     if (custom) return `"${escapeCssString(custom.name)}", sans-serif`;
-    return FONT_FAMILIES.sans;
+    return FONT_FAMILIES.sans.stack;
 }
 
 /** Font names are written into CSS and style attributes. */
@@ -158,6 +149,10 @@ const CHOICES: Partial<Record<keyof StyleSettings, string[]>> = {
     worksheetSpaceBorder: ['none', 'dashed', 'solid'],
 };
 
+// Colors are written into CSS, where url(...) would load a file.
+const isColorKey = (key: string) => /(Color|Bg)$/.test(key);
+const loadsFile = (value: unknown) => typeof value === 'string' && /url\s*\(|image-set|\\/i.test(value);
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -171,11 +166,12 @@ export function loadStyleSettings(raw: unknown): StyleSettings {
         if (key === 'customFonts') continue;
         if (key === 'calloutColors') {
             if (isObject(value)) {
-                result[key] = Object.fromEntries(Object.entries(value).filter(([, color]) => typeof color === 'string'));
+                result[key] = Object.fromEntries(Object.entries(value).filter(([, color]) => typeof color === 'string' && !loadsFile(color)));
             }
             continue;
         }
         if (typeof value !== typeof DEFAULT_STYLE_SETTINGS[key]) continue;
+        if (isColorKey(key) && loadsFile(value)) continue;
         if (CHOICES[key] && !CHOICES[key]!.includes(value as string)) continue;
         const range = NUMBER_RANGES[key];
         if (range) {

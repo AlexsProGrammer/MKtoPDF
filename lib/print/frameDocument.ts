@@ -1,5 +1,7 @@
 /** The HTML page that holds finished pages, for printing and for Page Preview. */
+import codeCss from 'highlight.js/styles/github.min.css?inline';
 import printBaseCss from '../../styles/print-base.css?inline';
+import { FONT_CSS } from '../fontFaces';
 import type { Orientation } from './geometry';
 import { getPageGeometry } from './geometry';
 
@@ -31,10 +33,6 @@ body { background: #e9eaee; }
 .pagedjs_page { flex: none; margin-bottom: 2rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06); }
 `;
 
-/** Syntax highlighting colors, which the app loads with a link in index.html. */
-const codeColorLinks = () =>
-  Array.from(document.querySelectorAll('link[rel="stylesheet"][href*="highlight.js"]'), (link) => link.outerHTML).join('');
-
 export async function buildFrameDocument({ pagesHtml, css, orientation, background }: FrameInput, purpose: 'print' | 'screen'): Promise<string> {
   // Only documents with formulas need the math styles.
   const katexCss = pagesHtml.includes('katex') ? (await import('katex/dist/katex.min.css?inline')).default : '';
@@ -50,10 +48,12 @@ export async function buildFrameDocument({ pagesHtml, css, orientation, backgrou
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title></title>
   <style>${printBaseCss}</style>
+  <style>${FONT_CSS}</style>
   <style>${katexCss}</style>
-  ${codeColorLinks()}
+  <style>${codeCss}</style>
   <style data-pagedjs-inserted-styles>${css.replace(/<\/style/gi, '<\\/style')}</style>
   <style>${layout}</style>
 </head>

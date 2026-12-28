@@ -3,6 +3,8 @@ import { cachedDiagram, rememberDiagram } from './diagramCache';
 import { isLoadError, loadKatex, loadMermaid } from './lazyModules';
 import { CALLOUT_TYPES, resolveCalloutType, StyleSettings, DEFAULT_STYLE_SETTINGS } from './styleSettings';
 import { preprocessMarkdown as preprocessMarkdownCore } from './markdownPreprocess';
+import { loadDocumentFonts } from './fontFaces';
+import { blockElement, diagramLoadsRemote, hideReferrer, showBlockedImages, stripRemote } from './remoteContent';
 
 // KaTeX-specific tags and attributes that DOMPurify must allow
 const KATEX_TAGS = [
@@ -47,20 +49,42 @@ export function preprocessMarkdown(markdown: string): string {
   return preprocessMarkdownCore(markdown);
 }
 
+// An instance of its own: Mermaid also uses DOMPurify, and its calls must not be changed.
+let purifier: ReturnType<typeof DOMPurify> | undefined;
+let blocking = false;
+
+function getPurifier() {
+  if (purifier) return purifier;
+  purifier = DOMPurify(window);
+  purifier.addHook('afterSanitizeAttributes', (node) => {
+    if (!blocking) return hideReferrer(node);
+    blockElement(node);
+    // Checked when the diagram is drawn, on the exact text that is drawn.
+    if (node.localName === 'code' && node.classList.contains('language-mermaid')) {
+      node.setAttribute('data-block-remote', '');
+    }
+  });
+  return purifier;
+}
+
 /**
  * Sanitizes raw HTML string using DOMPurify.
  * This MUST run in a browser environment (Main Thread) where DOM is available.
  *
  * Everything is sanitized, without exceptions: diagram and math sources are
- * escaped text, so syntax such as --> survives.
+ * escaped text, so syntax such as --> survives. Style elements are removed: they
+ * can load files and would restyle the app itself.
  *
  * @param rawHtml Unsafe HTML string
- * @param forceBody Set for a part that does not start the document, to keep a leading <style>
+ * @param blockRemote Set to load nothing from other servers
  * @returns Sanitized HTML string
  */
-export function sanitizeHtml(rawHtml: string, forceBody = false): string {
+export function sanitizeHtml(rawHtml: string, blockRemote = false): string {
   if (typeof window === 'undefined') return rawHtml; // Safety for SSR/Node
-  return DOMPurify.sanitize(rawHtml, { ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP, FORCE_BODY: forceBody });
+  blocking = blockRemote;
+  return getPurifier().sanitize(rawHtml, {
+    ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP, FORBID_TAGS: ['style'],
+  });
 }
 
 function hexToRgba(hex: string, alpha: number): string | null {
@@ -272,11 +296,23 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
     const source = block.textContent || '';
     if (!source.trim()) continue;
 
+    const blockRemote = block.hasAttribute('data-block-remote');
+    if (blockRemote && diagramLoadsRemote(source)) {
+      const note = document.createElement('div');
+      note.className = 'remote-blocked';
+      note.setAttribute('data-blocked-remote', 'Diagram with images from other websites');
+      note.textContent = 'Diagram not drawn: it loads images from other websites.';
+      pre.replaceWith(note);
+      continue;
+    }
+
     const id = `mermaid-${Date.now()}-${mermaidIdCounter++}`;
     try {
       let svg = cachedDiagram(source.trim(), id);
       if (svg === undefined) {
         const mermaid = await loadMermaid();
+        // Mermaid measures the labels, so their font has to be there.
+        await loadDocumentFonts(document.fonts, source);
         // A diagram that cannot be drawn leaves an error graphic in the page, so it is checked first.
         await mermaid.parse(source.trim());
         svg = (await mermaid.render(id, source.trim())).svg;
@@ -285,7 +321,11 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
       
       const wrapper = document.createElement('div');
       wrapper.className = 'mermaid-diagram';
-      wrapper.innerHTML = svg;
+      // A template loads nothing while the diagram is checked.
+      const template = document.createElement('template');
+      template.innerHTML = svg;
+      if (blockRemote) stripRemote(template.content);
+      wrapper.append(template.content);
 
       pre.replaceWith(wrapper);
     } catch (err) {
@@ -587,6 +627,7 @@ export async function postProcessHtml(
   // Order matters: table normalization first (structural, independent of
   // other transforms), then callouts (transform blockquotes), then mermaid,
   // then code labels, then math.
+  showBlockedImages(container);
   normalizeTablesForPagination(container, settings?.tableRepeatHeader ?? true);
   normalizeTableCellLineBreaks(container);
   renderWorksheets(container);

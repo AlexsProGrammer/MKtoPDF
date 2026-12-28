@@ -11,7 +11,7 @@
  */
 
 :is(.prose-preview, .pagedjs_page_content) {
-  font-family: var(--md-font-family, 'Inter', ui-sans-serif, system-ui, sans-serif);
+  font-family: var(--md-font-family, 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif);
   font-size: var(--md-font-size, 16px);
   line-height: var(--md-line-height, 1.6);
   color: var(--md-text-color, #334155);
@@ -338,3 +338,17 @@
   visibility: hidden;
 }
 h1, h2, h3 { page-break-after: avoid; }
+
+/* In place of a picture or diagram from another website that was not allowed to load. */
+:is(.prose-preview, .pagedjs_page_content) .remote-blocked {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.4em 0.8em;
+  border: 1px dashed #94a3b8;
+  border-radius: 6px;
+  color: #475569;
+  background: #f8fafc;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+:is(.prose-preview, .pagedjs_page_content) div.remote-blocked { display: block; margin-bottom: 1em; }

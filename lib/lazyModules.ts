@@ -1,4 +1,5 @@
 /** Large parts of the app, which are loaded the first time they are needed. */
+import { FONT_FAMILIES } from './fonts';
 
 /** A part could not be loaded, for example because the connection is gone. Trying again can work. */
 export class LoadError extends Error {
@@ -30,7 +31,7 @@ export const loadMermaid = loader(async () => {
     startOnLoad: false,
     theme: 'default',
     securityLevel: 'strict',
-    fontFamily: 'Inter, sans-serif',
+    fontFamily: FONT_FAMILIES.sans.inline,
   });
   return mermaid;
 });

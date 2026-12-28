@@ -1,6 +1,7 @@
 /** Turns document HTML into finished pages. Used by Page Preview and by export. */
 import type { Previewer as PreviewerType } from 'pagedjs';
 import { fitDiagrams } from '../fitDiagrams';
+import { loadDocumentFonts } from '../fontFaces';
 import { isLoadError, loadPaged } from '../lazyModules';
 import { checkPagination, PaginationReport, registerTableHandlers, toPagedContent } from '../pagedDocument';
 import { findBrokenImages, findMissingImages, inlineImageSourcesForExport, replaceInternalImageSources } from '../sessionImages';
@@ -135,8 +136,13 @@ async function render({ html, settings, orientation, title, images, target, isSt
   const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
   try {
     await postProcessHtml(content, settings);
+    const blocked = Array.from(content.querySelectorAll('[data-blocked-remote]'), (el) => el.getAttribute('data-blocked-remote')!);
+    // Page breaks depend on the fonts, and `document.fonts.ready` does not load unused ones.
+    const marginText = [settings.headerLeft, settings.headerCenter, settings.headerRight,
+      settings.footerLeft, settings.footerCenter, settings.footerRight, title, '0123456789'].join(' ');
+    await loadDocumentFonts(document.fonts, `${content.textContent} ${marginText}`, !!content.querySelector('.katex'));
     tinyDiagrams = fitDiagrams(content, geometry.contentWidthMm, geometry.contentHeightMm - DIAGRAM_SPACING_MM) < TINY_SCALE;
-    missingImages = findMissingImages(content, images);
+    missingImages = [...blocked, ...findMissingImages(content, images)];
     const notes = content.querySelectorAll('.diagram-error');
     brokenDiagrams = notes.length;
     notes.forEach((note) => note.remove());

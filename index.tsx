@@ -5,9 +5,15 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { migrateStorage } from './lib/storage/migrate';
 import { draftWorkspace, loadWorkspace } from './lib/documents/workspace';
 import { EXAMPLE_DOCUMENT } from './lib/documents/example';
+import { addFontFaces } from './lib/fontFaces';
+import { watchForUpdates } from './lib/updates';
+// Code colors first: the document styles may change them.
+import 'highlight.js/styles/github.min.css';
 import './styles/document.css';
 // After the document styles: the live preview adds screen-only extras to them.
 import './index.css';
+
+addFontFaces();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -29,6 +35,7 @@ async function start() {
     console.warn('Could not load the documents:', error);
     return draftWorkspace(EXAMPLE_DOCUMENT);
   });
+  watchForUpdates(workspace.flush);
   root.render(
     <React.StrictMode>
       <ErrorBoundary>

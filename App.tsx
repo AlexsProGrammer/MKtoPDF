@@ -16,8 +16,10 @@ import { useStyleSettings } from './hooks/useStyleSettings';
 import { useMarkdownPreview } from './hooks/useMarkdownPreview';
 import { SaveStatus } from './components/SaveStatus';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { RemoteImagesBar, RemoteImagesDialog } from './components/RemoteImages';
+import { useRemoteImages } from './hooks/useRemoteImages';
 import { ViewMode } from './types';
-import { HelpCircle, Keyboard, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, FolderOpen, Download } from 'lucide-react';
+import { HelpCircle, Keyboard, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, FolderOpen, Download, ShieldCheck } from 'lucide-react';
 import { Header, type HeaderAction } from './components/Header';
 import { Dialog } from './components/ui/Dialog';
 import { matches, PHONE, useMediaQuery } from './hooks/useMediaQuery';
@@ -81,7 +83,12 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
     styleSettings.worksheetSpaceBorder,
   ]);
 
-  const { html: htmlOutput, blocks: htmlBlocks, isProcessing, previewFailed, reportRenderTime } = useMarkdownPreview(markdownInput, documents.activeId);
+  const remoteImages = useRemoteImages(documents.persistent);
+  const {
+    html: htmlOutput, blocks: htmlBlocks, hasRemote, documentId: previewDocumentId,
+    isProcessing, previewFailed, reportRenderTime,
+  } = useMarkdownPreview(markdownInput, documents.activeId, remoteImages.isBlocked);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   // The pages counted by Page Preview, which stay true until the document or its style changes.
   const [counted, setCounted] = useState<{ count: number; html: string; settings: object } | null>(null);
   const reportPageCount = useCallback(
@@ -333,6 +340,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
     { label: 'Style Settings', icon: Palette, onClick: () => setIsStylesOpen(true), main: true },
     { label: 'Open file', title: tooltip('Open file', 'open'), icon: FolderOpen, onClick: openFileDialog },
     { label: 'Save file', title: tooltip('Save file', 'save'), icon: Download, onClick: () => void save(documents.activeId) },
+    { label: 'Remote images', icon: ShieldCheck, onClick: () => setIsPrivacyOpen(true) },
     { label: 'Keyboard shortcuts', icon: Keyboard, onClick: () => setIsShortcutsOpen(true) },
     { label: 'Print help', icon: HelpCircle, onClick: () => setIsPrintHelpOpen(true) },
   ];
@@ -436,6 +444,13 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
         )}
         {isPrintHelpOpen && <PrintHelpDialog onClose={() => setIsPrintHelpOpen(false)} />}
         {isShortcutsOpen && <ShortcutsDialog onClose={() => setIsShortcutsOpen(false)} />}
+        {isPrivacyOpen && (
+          <RemoteImagesDialog
+            choice={remoteImages.choice}
+            onChange={remoteImages.setChoice}
+            onClose={() => setIsPrivacyOpen(false)}
+          />
+        )}
 
         <Header
           actions={actions}
@@ -461,6 +476,13 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
           onExport={handleExport}
           isExporting={isExporting}
         />
+
+        {hasRemote && remoteImages.choice === 'ask' && previewDocumentId === documents.activeId && (
+          <RemoteImagesBar
+            onLoad={() => remoteImages.allow(documents.activeId)}
+            onAlwaysLoad={() => remoteImages.setChoice('always')}
+          />
+        )}
 
         {/* Main Content Area */}
         <main className="flex-1 flex overflow-hidden relative">

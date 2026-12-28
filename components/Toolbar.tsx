@@ -1,3 +1,4 @@
+import { BUILT_IN_FONTS } from '../lib/fonts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bold, Italic, Strikethrough, Underline,
@@ -38,13 +39,7 @@ interface ToolbarProps {
 
 const FONT_OPTIONS = [
   { label: 'Default', value: '' },
-  { label: 'Inter', value: 'Inter, sans-serif' },
-  { label: 'Arial', value: 'Arial, sans-serif' },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Times New Roman', value: 'Times New Roman, serif' },
-  { label: 'Courier New', value: 'Courier New, monospace' },
-  { label: 'Fira Code', value: 'Fira Code, monospace' },
-  { label: 'Verdana', value: 'Verdana, sans-serif' },
+  ...BUILT_IN_FONTS.map((font) => ({ label: font.menuLabel, value: font.inline })),
 ];
 
 const SIZE_OPTIONS = [

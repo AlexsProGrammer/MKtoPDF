@@ -2,20 +2,21 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Click_Here-blue?style=for-the-badge)](https://mktopdf.pro-grammer.de/)
 
-MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export engine. It leverages modern web technologies to provide a seamless writing experience with powerful features like LaTeX math rendering and Mermaid diagrams, all while keeping your data entirely local.
+MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export engine. It leverages modern web technologies to provide a seamless writing experience with powerful features like LaTeX math rendering and Mermaid diagrams, with your documents staying in your browser.
 
 ![Screenshot](./MKtoPDF.png)
 
 ## Key Features **([Demo](https://mktopdf.pro-grammer.de/))**
 
 -   **🚀 High Performance**: Powered by a Web Worker to ensure the UI remains smooth even with large documents.
--   **🔐 Privacy Centered**: No data ever leaves your machine. All processing happens locally in your browser.
+-   **🔐 Privacy Centered**: All processing happens in your browser. Your documents are not sent anywhere, and nothing is loaded from other websites without your permission. See [Privacy](#privacy).
 -   **📑 Professional PDF Export**: Real-time print preview and high-quality PDF generation using Paged.js.
 -   **📊 Multi-Page Tables**: Long tables continue across pages with an optional repeated header, wide tables shrink to fit, and you are warned if content may be cut off.
 -   **📐 Math & Diagrams**: Native support for **LaTeX** (via KaTeX) and **Mermaid.js** diagrams.
 -   **💾 Auto-Save**: Your documents are saved in the browser (IndexedDB) as you type, and you are told if saving fails. Browser storage is not a backup: it can be cleared, and Safari may delete the data of sites that were not used for some time. **Download all** in the document list saves everything to one file.
 -   **🗂️ Documents and Files**: Keep several documents, open and save `.md` files with their images inside, and paste or drop pictures into the text.
--   **🌐 Offline Ready**: Completely self-contained. No external CDNs required for core functionality.
+-   **🌐 Works Offline**: After one visit the app opens and exports without a connection. A new version waits until you choose **Reload**.
+-   **🔤 Same Look Everywhere**: Inter and Fira Code come with the app.
 -   **🎨 Robust Styling**: Modern, clean UI built with Tailwind CSS.
 
 ### Important: Set in Print Screen:
@@ -34,6 +35,30 @@ The app also works on phones and tablets, and with the keyboard alone. Press `Es
 Formatting has shortcuts too, such as `Ctrl+B` for bold and `Ctrl+Alt+1` for a heading. The keyboard button next to **?** lists all of them.
 
 
+## Privacy
+
+### What is loaded from where
+
+| What | From | When |
+|---|---|---|
+| The app, its fonts, math, diagrams and code colors | The server that hosts the app | On your first visit, all of it. After that it is kept in the browser |
+| A new version of the app | The same server | The app asks when it starts, and once an hour while it is open |
+| Images and other content that a document links on other websites | Those websites | Only after you choose **Load images** (for that document) or **Always load** |
+
+A website that you load an image from learns your internet address and that the image was asked for. The app does not tell it which page asked. The **Remote images** button changes your choice, also to "Never load". Permissions are not part of backups or saved files.
+
+Links in a document are only followed when you click them. There are no analytics or cookies.
+
+### What is stored in your browser
+
+| Where | What |
+|---|---|
+| IndexedDB (`mktopdf`) | Your documents, uploaded images and uploaded fonts |
+| Local storage (keys starting with `MD_`) | A copy of the open document and its title, style settings, view settings, which document is open, and your choices about remote images |
+| Cache storage and a service worker | The files of the app, so that it works offline |
+
+**Browser storage is not a backup.** It can be cleared, and Safari may delete the data of sites that were not used for some time. **Download all** in the document list saves documents, images, fonts and style settings to one file.
+
 ## Getting Started
 
 ### Prerequisites
@@ -43,7 +68,9 @@ Formatting has shortcuts too, such as `Ctrl+B` for bold and `Ctrl+Alt+1` for a h
 
 ### Supported browsers
 
-A current Chrome, Edge or Firefox, or Safari 16.4 or newer.
+A current Chrome, Edge or Firefox, or Safari 16.4 or newer. The automatic tests run in Chrome only.
+
+Georgia, Arial, Verdana, Times New Roman and Courier New come with your device, so pages that use them can break differently on another one. The menus mark them "depends on device". Emoji, including the callout icons, also look different on each system.
 
 ### Installation
 
@@ -75,6 +102,10 @@ pnpm build
 
 The output will be in the `dist` directory.
 
+The app works offline only from a build, served over HTTPS or from `localhost`. [docs/nginx-security.conf](docs/nginx-security.conf) has the security headers and caching rules: `sw.js` and `index.html` must not be cached.
+
+If a published version of the offline copy ever misbehaves, set `selfDestroying: true` for the `VitePWA` plugin in [vite.config.ts](vite.config.ts) and publish again. It then removes itself from visitors' browsers.
+
 ### Checks and tests
 
 | Command | What it does |
@@ -87,7 +118,7 @@ The output will be in the `dist` directory.
 | `pnpm build` | Production build |
 | `pnpm preview` | Serves the production build |
 
-The browser tests need Google Chrome, and the PDF check also needs `pdftotext` (it is skipped if missing). If they stop with `EMFILE`, the system has run out of file watchers. Use `CHOKIDAR_USEPOLLING=1 pnpm test:e2e`. On a busy computer, tests can time out; `CI=1 pnpm test:e2e` runs fewer of them at once.
+The browser tests need Google Chrome. They also build the app, for the offline tests. The PDF checks need `pdftotext` and `pdffonts` (each is skipped if missing). If they stop with `EMFILE`, the system has run out of file watchers. Use `CHOKIDAR_USEPOLLING=1 pnpm test:e2e`. On a busy computer, tests can time out; `CI=1 pnpm test:e2e` runs fewer of them at once.
 
 GitHub runs these checks on every pull request (`.github/workflows/ci.yml`).
 
@@ -100,6 +131,8 @@ GitHub runs these checks on every pull request (`.github/workflows/ci.yml`).
 -   **PDF Layout**: Paged.js
 -   **Math**: KaTeX
 -   **Diagrams**: Mermaid.js
+-   **Offline**: vite-plugin-pwa (Workbox)
+-   **Fonts**: Inter and Fira Code, under the [SIL Open Font License](public/licenses/)
 -   **Concurrency**: Web Workers for background processing
 
 ## License

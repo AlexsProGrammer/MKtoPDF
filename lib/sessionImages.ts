@@ -122,6 +122,7 @@ export async function findBrokenImages(container: HTMLElement, timeoutMs = 5000)
       // Images that are not stored are reported by findMissingImages.
       if (!src || parseInternalImageId(src)) return null;
       const probe = new Image();
+      probe.referrerPolicy = 'no-referrer';
       const loaded = await new Promise<boolean>((resolve) => {
         const timer = setTimeout(() => resolve(false), timeoutMs);
         const done = (ok: boolean) => { clearTimeout(timer); resolve(ok); };
@@ -177,7 +178,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 async function sourceToDataUrl(src: string): Promise<string> {
-  const response = await fetch(src);
+  const response = await fetch(src, { referrerPolicy: 'no-referrer' });
   const blob = await response.blob();
   return blobToDataUrl(blob);
 }

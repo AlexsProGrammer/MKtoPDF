@@ -3,6 +3,7 @@
  * so that typing only costs as much as the block that changed.
  */
 import { sanitizeHtml } from './markdownEngine';
+import { diagramLoadsRemote } from './remoteContent';
 
 export type SanitizeCache = Map<string, string>;
 
@@ -20,14 +21,26 @@ export function splitHtmlBlocks(html: string): string[] {
 }
 
 /** `previous` is the cache returned for the last version of the document. */
-export function sanitizeBlocks(rawHtml: string, previous: SanitizeCache = new Map(), sanitize = sanitizeHtml) {
+export function sanitizeBlocks(rawHtml: string, previous: SanitizeCache = new Map(), sanitize = sanitizeHtml, blockRemote = false) {
   const cache: SanitizeCache = new Map();
-  const blocks = splitHtmlBlocks(rawHtml).map((raw, index) => {
-    // A <style> at the very start of a document is dropped, one further down is kept.
-    const key = `${index > 0}:${raw}`;
-    const clean = cache.get(key) ?? previous.get(key) ?? sanitize(raw, index > 0);
+  const blocks = splitHtmlBlocks(rawHtml).map((raw) => {
+    const key = `${blockRemote}:${raw}`;
+    const clean = cache.get(key) ?? previous.get(key) ?? sanitize(raw, blockRemote);
     cache.set(key, clean);
     return clean;
   });
   return { blocks, cache };
+}
+
+/** True if something in these sanitized blocks was not loaded. */
+export function hasRemoteContent(blocks: string[]): boolean {
+  return blocks.some((block) => {
+    // A quick look first: most blocks have neither.
+    if (!/data-block(ed)?-remote/.test(block)) return false;
+    const template = document.createElement('template');
+    template.innerHTML = block;
+    return !!template.content.querySelector('[data-blocked-remote]') ||
+      Array.from(template.content.querySelectorAll('code[data-block-remote]'))
+        .some((code) => diagramLoadsRemote(code.textContent ?? ''));
+  });
 }

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { sanitizeBlocks, SanitizeCache } from '../lib/htmlBlocks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { hasRemoteContent, sanitizeBlocks, SanitizeCache } from '../lib/htmlBlocks';
 import { parseMarkdown } from '../lib/markdownParser';
 import { preprocessMarkdown } from '../lib/markdownPreprocess';
 
@@ -8,38 +8,60 @@ const DEBOUNCE_MS = 300;
 const SLOW_DEBOUNCE_MS = 600;
 const SLOW_UPDATE_MS = 100;
 
-const NOTHING = { html: '', blocks: [] as string[] };
+const NOTHING = { html: '', blocks: [] as string[], hasRemote: false };
+const ALLOW_ALL = () => false;
 
 /**
  * Turns Markdown into sanitized HTML, in a worker when possible.
  * Every request is numbered so that outdated results are ignored.
+ * `isBlocked` says whether a document may load from other servers.
  */
-export function useMarkdownPreview(markdown: string, documentId = '') {
-  const [{ html, blocks }, setResult] = useState(NOTHING);
+export function useMarkdownPreview(markdown: string, documentId = '', isBlocked: (documentId: string) => boolean = ALLOW_ALL) {
+  // The parsed HTML and the document it is from, so that another document's permission never applies.
+  const [parsed, setParsed] = useState({ raw: '', documentId });
+  const requested = useRef(documentId);
+  const latestId = useRef(documentId);
+  latestId.current = documentId;
   const cache = useRef<SanitizeCache>(new Map());
+  const shownResult = useRef(NOTHING);
   const sanitizeMs = useRef(0);
   const renderMs = useRef(0);
   const reportRenderTime = useCallback((ms: number) => { renderMs.current = ms; }, []);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [parseFailed, setParseFailed] = useState(false);
+
+  // Sanitizing follows parsing, and runs again when the permission changes.
+  const blockRemote = isBlocked(parsed.documentId);
+  const { result, sanitizeFailed } = useMemo(() => {
+    try {
+      const start = performance.now();
+      const clean = sanitizeBlocks(parsed.raw, cache.current, undefined, blockRemote);
+      cache.current = clean.cache;
+      shownResult.current = {
+        html: clean.blocks.join(''),
+        blocks: clean.blocks,
+        hasRemote: blockRemote && hasRemoteContent(clean.blocks),
+      };
+      sanitizeMs.current = performance.now() - start;
+      return { result: shownResult.current, sanitizeFailed: false };
+    } catch (error) {
+      console.error('Preview error:', error);
+      return { result: shownResult.current, sanitizeFailed: true };
+    }
+  }, [parsed, blockRemote]);
   const workerRef = useRef<Worker | null>(null);
   const requestId = useRef(0);
   const latestMarkdown = useRef(markdown);
   latestMarkdown.current = markdown;
 
-  const finish = useCallback((id: number, result: () => string) => {
+  const finish = useCallback((id: number, parse: () => string) => {
     if (id !== requestId.current) return;
     try {
-      const raw = result();
-      const start = performance.now();
-      const clean = sanitizeBlocks(raw, cache.current);
-      cache.current = clean.cache;
-      setResult({ html: clean.blocks.join(''), blocks: clean.blocks });
-      sanitizeMs.current = performance.now() - start;
-      setPreviewFailed(false);
+      setParsed({ raw: parse(), documentId: requested.current });
+      setParseFailed(false);
     } catch (error) {
       console.error('Preview error:', error);
-      setPreviewFailed(true);
+      setParseFailed(true);
     }
     setIsProcessing(false);
   }, []);
@@ -47,6 +69,7 @@ export function useMarkdownPreview(markdown: string, documentId = '') {
   // Without a worker, parse on the main thread.
   const request = useCallback(async (content: string) => {
     const id = ++requestId.current;
+    requested.current = latestId.current;
     setIsProcessing(true);
     if (workerRef.current) {
       workerRef.current.postMessage({ id, content });
@@ -115,5 +138,11 @@ export function useMarkdownPreview(markdown: string, documentId = '') {
     return () => clearTimeout(timer);
   }, [markdown, documentId, request]);
 
-  return { html, blocks, isProcessing, previewFailed, reportRenderTime };
+  return {
+    ...result,
+    documentId: parsed.documentId,
+    isProcessing,
+    previewFailed: parseFailed || sanitizeFailed,
+    reportRenderTime,
+  };
 }

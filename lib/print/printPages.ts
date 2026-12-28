@@ -1,4 +1,5 @@
 /** Opens the print dialog for finished pages and cleans up afterwards. */
+import { loadDocumentFonts } from '../fontFaces';
 import { buildFrameDocument, FrameInput } from './frameDocument';
 
 /** Some mobile browsers report "afterprint" while the print dialog is still open. */
@@ -15,10 +16,8 @@ export function removePrintFrame() {
 }
 
 async function waitUntilReady(view: Window, doc: Document): Promise<void> {
-  // Waits for the stylesheet links.
-  if (doc.readyState !== 'complete') {
-    await new Promise((resolve) => view.addEventListener('load', resolve, { once: true }));
-  }
+  // The frame has font faces of its own, which are only loaded when asked for.
+  await loadDocumentFonts(doc.fonts, doc.body.textContent ?? '', !!doc.querySelector('.katex'));
   await doc.fonts?.ready.catch(() => undefined);
   await Promise.race([
     Promise.all(Array.from(doc.images, (img) => img.decode().catch(() => undefined))),
@@ -48,9 +47,16 @@ export async function printPages(input: FrameInput & { title: string }): Promise
     position: 'fixed', right: '0', bottom: '0', width: '1280px', height: '900px',
     border: 'none', opacity: '0', pointerEvents: 'none', visibility: 'hidden',
   });
+  // `srcdoc`, not `document.write`: only then does the frame get fonts without a connection.
+  frame.srcdoc = html;
+  const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
   document.body.appendChild(frame);
   const mine: NonNullable<typeof current> = { frame };
   current = mine;
+
+  await loaded;
+  // A newer export has taken this frame away.
+  if (current !== mine) return { printed: true, openInNewTab: () => undefined };
 
   const view = frame.contentWindow;
   const doc = view?.document;
@@ -58,9 +64,6 @@ export async function printPages(input: FrameInput & { title: string }): Promise
     removePrintFrame();
     throw new Error('Could not access the print frame');
   }
-  doc.open();
-  doc.write(html);
-  doc.close();
   // Set as text, never as markup. Browsers suggest it as the PDF file name.
   doc.title = input.title;
 

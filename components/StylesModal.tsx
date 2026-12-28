@@ -1,3 +1,4 @@
+import { BUILT_IN_FONTS } from '../lib/fonts';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { Dialog } from './ui/Dialog';
 import { Tabs, tabIds } from './ui/Tabs';
@@ -122,16 +123,6 @@ const TextInput: React.FC<{
     </div>
 );
 
-const BUILT_IN_FONTS = [
-    { key: 'sans',             label: 'Inter (Sans Serif)',  style: 'Inter, sans-serif' },
-    { key: 'serif',            label: 'Georgia (Serif)',     style: 'Georgia, serif' },
-    { key: 'mono',             label: 'Fira Code (Mono)',    style: 'Fira Code, monospace' },
-    { key: 'arial',            label: 'Arial',               style: 'Arial, Helvetica, sans-serif' },
-    { key: 'times-new-roman',  label: 'Times New Roman',     style: "'Times New Roman', Times, serif" },
-    { key: 'courier-new',      label: 'Courier New',         style: "'Courier New', Courier, monospace" },
-    { key: 'verdana',          label: 'Verdana',             style: 'Verdana, Geneva, sans-serif' },
-];
-
 const FontDropdown: React.FC<{
     label: string;
     value: string;
@@ -148,13 +139,13 @@ const FontDropdown: React.FC<{
                 onChange={(e) => onChange(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 style={{
-                    fontFamily: BUILT_IN_FONTS.find((f) => f.key === value)?.style
+                    fontFamily: BUILT_IN_FONTS.find((f) => f.key === value)?.inline
                         ?? (customFonts.find((f) => f.name === value) ? `'${value}', sans-serif` : undefined),
                 }}
             >
                 {BUILT_IN_FONTS.map((f) => (
-                    <option key={f.key} value={f.key} style={{ fontFamily: f.style }}>
-                        {f.label}
+                    <option key={f.key} value={f.key} style={{ fontFamily: f.inline }}>
+                        {f.longLabel}
                     </option>
                 ))}
                 {customFonts.length > 0 && (
