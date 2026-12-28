@@ -68,11 +68,12 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         const result = await paginate({
           html: htmlContent, settings: styleSettings, orientation, title: docTitle, images: imageSources, target, isStale,
         });
-        const frame = buildFrameDocument(
+        const frame = await buildFrameDocument(
           { pagesHtml: target.innerHTML, css: result.css, orientation, background: styleSettings.backgroundColor || '#ffffff' },
           'screen'
         );
         result.destroy();
+        if (isStale()) return;
         setRendered({
           request, frame, pageCount: result.pageCount,
           incomplete: isIncomplete(result.report), missingImages: result.missingImages,

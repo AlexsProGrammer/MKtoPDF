@@ -3,13 +3,13 @@ import { Toaster } from 'sonner';
 import { EditorPane } from './components/EditorPane';
 import { PreviewPane } from './components/PreviewPane';
 import { Toolbar } from './components/Toolbar';
-import { StylesModal } from './components/StylesModal';
-import { PagePreviewModal } from './components/PagePreviewModal';
 import { ImageManagerModal } from './components/ImageManagerModal';
 import { BrokenDiagramsDialog, MissingImagesDialog, PrintHelpDialog } from './components/ExportDialogs';
 import { EditorView } from '@codemirror/view';
 import { worksheetVars } from './lib/worksheetCss';
 import { useExport } from './hooks/useExport';
+import { useLazyComponent } from './hooks/useLazyComponent';
+import { preloadPrint } from './lib/lazyModules';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useImages } from './hooks/useImages';
 import { useStyleSettings } from './hooks/useStyleSettings';
@@ -87,6 +87,9 @@ graph TD
 | Style Modal | ✅ Done | Click the palette icon |
 `;
 
+const loadStylesModal = () => import('./components/StylesModal').then((m) => m.StylesModal);
+const loadPagePreview = () => import('./components/PagePreviewModal').then((m) => m.PagePreviewModal);
+
 const isText = (value: unknown): value is string => typeof value === 'string';
 
 const App: React.FC = () => {
@@ -126,6 +129,8 @@ const App: React.FC = () => {
   const [isStylesOpen, setIsStylesOpen] = useState(false);
   const [isPagePreviewOpen, setIsPagePreviewOpen] = useState(false);
   const [isImageManagerOpen, setIsImageManagerOpen] = useState(false);
+  const StylesModal = useLazyComponent(loadStylesModal, isStylesOpen, setIsStylesOpen, 'Style settings');
+  const PagePreviewModal = useLazyComponent(loadPagePreview, isPagePreviewOpen, setIsPagePreviewOpen, 'Page Preview');
   const { images, imageSources, persistent: imagesPersistent, uploadImages, restoreImage, deleteImage } = useImages();
   
   // Title editing state
@@ -289,15 +294,15 @@ const App: React.FC = () => {
         <Toaster position="bottom-right" richColors />
         
         {/* Modals */}
-        <StylesModal
+        {StylesModal && <StylesModal
           isOpen={isStylesOpen}
           onClose={() => setIsStylesOpen(false)}
           settings={styleSettings}
           onSettingsChange={setStyleSettings}
           onUploadFont={uploadFont}
           onRemoveFont={removeFont}
-        />
-        <PagePreviewModal 
+        />}
+        {PagePreviewModal && <PagePreviewModal
           isOpen={isPagePreviewOpen}
           onClose={() => setIsPagePreviewOpen(false)}
           onExport={handleExport}
@@ -308,7 +313,7 @@ const App: React.FC = () => {
           styleSettings={styleSettings}
           imageSources={imageSources}
           docTitle={documentTitle}
-        />
+        />}
         <ImageManagerModal
           isOpen={isImageManagerOpen}
           onClose={() => setIsImageManagerOpen(false)}
@@ -431,6 +436,7 @@ const App: React.FC = () => {
 
             <button
               onClick={() => setIsPagePreviewOpen(true)}
+              onPointerEnter={preloadPrint}
               className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
               title="Page Preview"
             >
@@ -463,6 +469,7 @@ const App: React.FC = () => {
 
             <button
               onClick={handleExport}
+              onPointerEnter={preloadPrint}
               disabled={isExporting}
               className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-2"
             >

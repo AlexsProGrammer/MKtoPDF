@@ -1,5 +1,4 @@
 /** The HTML page that holds finished pages, for printing and for Page Preview. */
-import katexCss from 'katex/dist/katex.min.css?inline';
 import printBaseCss from '../../styles/print-base.css?inline';
 import type { Orientation } from './geometry';
 import { getPageGeometry } from './geometry';
@@ -35,7 +34,9 @@ body { background: #e9eaee; }
 const codeColorLinks = () =>
   Array.from(document.querySelectorAll('link[rel="stylesheet"][href*="highlight.js"]'), (link) => link.outerHTML).join('');
 
-export function buildFrameDocument({ pagesHtml, css, orientation, background }: FrameInput, purpose: 'print' | 'screen'): string {
+export async function buildFrameDocument({ pagesHtml, css, orientation, background }: FrameInput, purpose: 'print' | 'screen'): Promise<string> {
+  // Only documents with formulas need the math styles.
+  const katexCss = pagesHtml.includes('katex') ? (await import('katex/dist/katex.min.css?inline')).default : '';
   const { pageWidthMm } = getPageGeometry(orientation, false);
   // The background comes from stored settings and must not end the style element.
   const bg = background.replace(/[<>{};]/g, '');

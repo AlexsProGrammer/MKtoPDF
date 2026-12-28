@@ -17,6 +17,14 @@ export default defineConfig({
       { find: /^pagedjs\/dist\/paged\.js$/, replacement: path.resolve(__dirname, 'node_modules/pagedjs/dist/paged.js') },
     ]
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // The editor is needed at once, but rarely changes, so browsers can keep it over releases.
+        manualChunks: (id) => (/node_modules\/(@codemirror|@lezer|@uiw|codemirror|style-mod|w3c-keyname|crelt)\//.test(id) ? 'editor' : undefined),
+      },
+    },
+  },
   worker: {
     format: 'es',
   }

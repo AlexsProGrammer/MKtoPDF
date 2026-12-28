@@ -103,3 +103,37 @@ test('typing rebuilds only the block that changed', async ({ page }) => {
   await expect(preview.locator('p').last()).toHaveText('second!');
   await expect(preview.locator('> :not([data-old])')).toHaveText(['second!']);
 });
+
+// The name of the library's file, on the development server.
+const MERMAID = /\/deps\/mermaid\.js|\/mermaid\/dist\//;
+
+test('large libraries are not loaded for plain text', async ({ page }) => {
+  const loaded: string[] = [];
+  page.on('request', (request) => loaded.push(request.url()));
+  await open(page, 'plain text END');
+  // Long enough for anything that is loaded without being asked for.
+  await page.waitForTimeout(2000);
+  expect(loaded.filter((url) => /mermaid|katex(\.min)?\.(js|css)|paged\.js|StylesModal|PagePreviewModal/.test(url))).toEqual([]);
+});
+
+test('diagrams that cannot be loaded can be tried again', async ({ page }) => {
+  let offline = true;
+  await page.route(MERMAID, (route) => (offline ? route.abort() : route.continue()));
+  await open(page, `${chain(3)}\n\nEND`);
+  await expect(page.getByText('Parts of the preview could not be loaded.')).toBeVisible();
+  await expect(page.locator('.prose-preview .diagram-error')).toHaveCount(0);
+  offline = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('.prose-preview .mermaid-diagram')).toHaveCount(1);
+});
+
+test('a window that cannot be loaded can be tried again', async ({ page }) => {
+  let offline = true;
+  await page.route(/components\/StylesModal/, (route) => (offline ? route.abort() : route.continue()));
+  await open(page, 'END');
+  await page.getByTitle('Style Settings').click();
+  await expect(page.getByText('Style settings could not be loaded.')).toBeVisible();
+  offline = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Colors' })).toBeVisible();
+});

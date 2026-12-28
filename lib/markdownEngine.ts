@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify';
 import { cachedDiagram, rememberDiagram } from './diagramCache';
-import mermaid from 'mermaid';
+import { isLoadError, loadKatex, loadMermaid } from './lazyModules';
 import { CALLOUT_TYPES, resolveCalloutType, StyleSettings, DEFAULT_STYLE_SETTINGS } from './styleSettings';
 import { preprocessMarkdown as preprocessMarkdownCore } from './markdownPreprocess';
 
@@ -36,14 +36,6 @@ const ALLOWED_ATTR = [
 // Keep DOMPurify's safe defaults while explicitly allowing mkimg: internal URLs.
 const ALLOWED_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|mkimg):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
 
-// Initialize mermaid
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'strict',
-  fontFamily: 'Inter, sans-serif',
-});
-
 /**
  * Pre-processes raw markdown to handle ==highlight== syntax.
  * Converts ==text== to <mark>text</mark> before parsing.
@@ -71,9 +63,6 @@ export function sanitizeHtml(rawHtml: string, forceBody = false): string {
   return DOMPurify.sanitize(rawHtml, { ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP, FORCE_BODY: forceBody });
 }
 
-import katex from 'katex';
-import 'katex/dist/katex.min.css';
-
 function hexToRgba(hex: string, alpha: number): string | null {
   const cleaned = hex.trim().replace('#', '');
   if (!/^[\da-fA-F]{3}$|^[\da-fA-F]{6}$/.test(cleaned)) return null;
@@ -93,10 +82,13 @@ function hexToRgba(hex: string, alpha: number): string | null {
  * Looks for elements with class `math-inline` and `math-display` produced by remark-math + remark-rehype.
  * 
  * Must run on the main thread where DOM is available.
- * 
+ * KaTeX is only loaded if there is math.
+ *
  * @param container The DOM element containing the HTML to process
  */
-export function renderMathInContainer(container: HTMLElement): void {
+export async function renderMathInContainer(container: HTMLElement): Promise<void> {
+  if (!container.querySelector('code.math-inline, code.math-display')) return;
+  const katex = await loadKatex();
   try {
     // Explicitly handle remark-math output which puts math in <code> tags
     // remark-math + remark-rehype produces:
@@ -284,6 +276,7 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
     try {
       let svg = cachedDiagram(source.trim(), id);
       if (svg === undefined) {
+        const mermaid = await loadMermaid();
         // A diagram that cannot be drawn leaves an error graphic in the page, so it is checked first.
         await mermaid.parse(source.trim());
         svg = (await mermaid.render(id, source.trim())).svg;
@@ -296,6 +289,11 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
 
       pre.replaceWith(wrapper);
     } catch (err) {
+      // Not the diagram's fault, so it is not reported as one.
+      if (isLoadError(err)) {
+        document.getElementById(`d${id}`)?.remove();
+        throw err;
+      }
       console.warn('Mermaid render failed:', err);
       // The code block stays, with the problem above it.
       document.getElementById(`d${id}`)?.remove();
@@ -594,7 +592,10 @@ export async function postProcessHtml(
   renderWorksheets(container);
   markCheckedTasks(container);
   transformCallouts(container, settings);
-  await renderMermaidDiagrams(container);
+  // Everything else is still done if the diagrams cannot be loaded.
+  let diagramError: unknown;
+  await renderMermaidDiagrams(container).catch((error) => { diagramError = error; });
   addCodeLanguageLabels(container, settings);
-  renderMathInContainer(container);
+  await renderMathInContainer(container);
+  if (diagramError) throw diagramError;
 }

@@ -39,7 +39,7 @@ export interface PrintResult {
 export async function printPages(input: FrameInput & { title: string }): Promise<PrintResult> {
   removePrintFrame();
 
-  const html = buildFrameDocument(input, 'print');
+  const html = await buildFrameDocument(input, 'print');
   const frame = document.createElement('iframe');
   frame.setAttribute('data-print-frame', '');
   frame.setAttribute('aria-hidden', 'true');

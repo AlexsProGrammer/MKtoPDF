@@ -1,6 +1,7 @@
 /** Turns document HTML into finished pages. Used by Page Preview and by export. */
 import type { Previewer as PreviewerType } from 'pagedjs';
 import { fitDiagrams } from '../fitDiagrams';
+import { isLoadError, loadPaged } from '../lazyModules';
 import { checkPagination, PaginationReport, registerTableHandlers, toPagedContent } from '../pagedDocument';
 import { findBrokenImages, findMissingImages, inlineImageSourcesForExport, replaceInternalImageSources } from '../sessionImages';
 import { hasCustomHeaderFooter } from '../headerFooter';
@@ -120,7 +121,7 @@ async function render({ html, settings, orientation, title, images, target, isSt
 
   // Loaded late, so that importing this module does not load Mermaid and Paged.js.
   const { postProcessHtml } = await import('../markdownEngine');
-  const { Previewer } = await import('pagedjs/dist/paged.js');
+  const { Previewer } = await loadPaged();
   await registerTableHandlers();
 
   const content = document.createElement('div');
@@ -140,6 +141,8 @@ async function render({ html, settings, orientation, title, images, target, isSt
     await inlineImageSourcesForExport(content, images);
     missingImages.push(...(await findBrokenImages(content)));
   } catch (error) {
+    // Pages without their diagrams or formulas must not be printed.
+    if (isLoadError(error)) throw error;
     console.warn('Post-processing warning:', error);
   }
   replaceHrsForPagedJS(content);

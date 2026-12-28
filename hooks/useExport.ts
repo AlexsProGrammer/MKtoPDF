@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { brokenDiagramsTitle, createRenderTarget, isIncomplete, paginate, PaginateResult, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
+import { isLoadError } from '../lib/lazyModules';
 import { printPages } from '../lib/print/printPages';
 import type { Orientation } from '../lib/print/geometry';
 import type { StyleSettings } from '../lib/styleSettings';
@@ -22,6 +23,8 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
   const [prompt, setPrompt] = useState<ExportPrompt | null>(null);
   const busy = useRef(false);
 
+  const retry = useRef(() => {});
+
   const printPdf = useCallback(async (
     html: string,
     orientation: Orientation,
@@ -31,6 +34,7 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
   ) => {
     if (busy.current) return;
     busy.current = true;
+    retry.current = () => printPdf(html, orientation, settings, title, images);
     setIsExporting(true);
     const toastId = toast.loading('Preparing PDF...');
 
@@ -82,7 +86,13 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
       if (printed && tinyDiagrams) toast.warning(TINY_DIAGRAM_MESSAGE, { duration: 10000 });
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('Failed to export PDF');
+      if (isLoadError(error)) {
+        toast.error('A part of the app could not be loaded. Check your connection.', {
+          action: { label: 'Try again', onClick: () => retry.current() },
+        });
+      } else {
+        toast.error('Failed to export PDF');
+      }
     } finally {
       result?.destroy();
       target?.remove();
