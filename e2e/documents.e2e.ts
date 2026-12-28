@@ -53,9 +53,12 @@ async function transfer(page: Page, type: 'paste' | 'drop', files: { name: strin
     }
     if (text !== undefined) data.setData('text/plain', text);
     const box = element.getBoundingClientRect();
-    element.dispatchEvent(type === 'paste'
-      ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-      : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left + 5, clientY: box.top + 5 }));
+    const event = type === 'paste'
+      ? new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left + 5, clientY: box.top + 5 });
+    // Firefox leaves the files out of a clipboard event that a script creates.
+    if (type === 'paste') Object.defineProperty(event, 'clipboardData', { value: data });
+    element.dispatchEvent(event);
   }, { type, files, text });
 }
 const picture = (name: string) => ({ name, type: 'image/png', base64: PNG_BASE64 });
