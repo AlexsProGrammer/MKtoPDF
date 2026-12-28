@@ -6,8 +6,9 @@ import { Toolbar } from './components/Toolbar';
 import { StylesModal } from './components/StylesModal';
 import { PagePreviewModal } from './components/PagePreviewModal';
 import { ImageManagerModal } from './components/ImageManagerModal';
+import { MissingImagesDialog, PrintHelpDialog } from './components/ExportDialogs';
 import { EditorView } from '@codemirror/view';
-import { WORKSHEET_CSS, worksheetVars } from './lib/worksheetCss';
+import { worksheetVars } from './lib/worksheetCss';
 import { useExport } from './hooks/useExport';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useImages } from './hooks/useImages';
@@ -15,7 +16,7 @@ import { useStyleSettings } from './hooks/useStyleSettings';
 import { useMarkdownPreview } from './hooks/useMarkdownPreview';
 import { SaveStatus } from './components/SaveStatus';
 import { ViewMode } from './types';
-import { Printer, RefreshCw, Palette, Edit2, Link as LinkIcon, Unlink, FileText, Ruler } from 'lucide-react';
+import { HelpCircle, Printer, RefreshCw, Palette, Edit2, Link as LinkIcon, Unlink, FileText, Ruler } from 'lucide-react';
 import clsx from 'clsx';
 import { toast } from 'sonner';
 import { buildInternalImageUrl } from './lib/sessionImages';
@@ -107,7 +108,7 @@ const App: React.FC = () => {
       el.id = styleId;
       document.head.appendChild(el);
     }
-    el.textContent = `:root {${worksheetVars(styleSettings)}}\n${WORKSHEET_CSS}`;
+    el.textContent = `:root {${worksheetVars(styleSettings)}}`;
   }, [
     styleSettings.worksheetLineHeightMm,
     styleSettings.worksheetGridSizeMm,
@@ -131,7 +132,13 @@ const App: React.FC = () => {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  const { printPdf, isExporting } = useExport();
+  const [isPrintHelpHidden, setIsPrintHelpHidden] = useLocalStorage<boolean>('MD_PRINT_HELP_HIDDEN', false);
+  const [isPrintHelpOpen, setIsPrintHelpOpen] = useState(false);
+  const openImageManager = useCallback(() => setIsImageManagerOpen(true), []);
+  const { printPdf, isExporting, prompt: exportPrompt } = useExport({
+    needsPrintHelp: !isPrintHelpHidden,
+    onOpenImages: openImageManager,
+  });
 
   // Scroll Sync Refs
   //
@@ -210,19 +217,6 @@ const App: React.FC = () => {
 
   const orientation = styleSettings.orientation ?? 'portrait';
 
-  // Inject @page size rule so the browser's native Ctrl+P print dialog
-  // respects the currently selected orientation.
-  useEffect(() => {
-    const styleId = 'mktopdf-print-orientation';
-    let el = document.getElementById(styleId) as HTMLStyleElement | null;
-    if (!el) {
-      el = document.createElement('style');
-      el.id = styleId;
-      document.head.appendChild(el);
-    }
-    el.textContent = `@media print { @page { size: A4 ${orientation}; } }`;
-  }, [orientation]);
-
   const insertImages = useCallback((inserted: { id: string; name: string }[]) => {
     if (!inserted.length) return;
     if (!editorView) {
@@ -252,6 +246,25 @@ const App: React.FC = () => {
     // NEW FIX: use the raw sanitized HTML from the worker
     printPdf(htmlOutput, orientation, styleSettings, documentTitle, imageSources);
   };
+
+  const setOrientation = useCallback(
+    (value: 'portrait' | 'landscape') => setStyleSettings((prev) => ({ ...prev, orientation: value })),
+    [setStyleSettings]
+  );
+
+  // Ctrl+P (Cmd+P on a Mac) exports instead of printing the app.
+  const exportRef = useRef(handleExport);
+  exportRef.current = handleExport;
+  useEffect(() => {
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'p' || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      if (!e.repeat) exportRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
   const handleReset = () => {
     if (confirm("Are you sure you want to reset the document? This cannot be undone.")) {
@@ -287,8 +300,11 @@ const App: React.FC = () => {
         <PagePreviewModal 
           isOpen={isPagePreviewOpen}
           onClose={() => setIsPagePreviewOpen(false)}
+          onExport={handleExport}
+          isExporting={isExporting}
           htmlContent={htmlOutput}
-          initialOrientation={orientation}
+          orientation={orientation}
+          onOrientationChange={setOrientation}
           styleSettings={styleSettings}
           imageSources={imageSources}
           docTitle={documentTitle}
@@ -305,13 +321,27 @@ const App: React.FC = () => {
           onRestoreImage={restoreImage}
         />
 
+        {exportPrompt?.type === 'missing-images' && (
+          <MissingImagesDialog names={exportPrompt.names} onAnswer={exportPrompt.answer} />
+        )}
+        {exportPrompt?.type === 'print-help' && (
+          <PrintHelpDialog
+            onClose={() => exportPrompt.answer(false)}
+            onContinue={(dontShowAgain) => {
+              if (dontShowAgain) setIsPrintHelpHidden(true);
+              exportPrompt.answer(true);
+            }}
+          />
+        )}
+        {isPrintHelpOpen && <PrintHelpDialog onClose={() => setIsPrintHelpOpen(false)} />}
+
         {/* Header */}
         <header className="h-14 bg-white border-b border-gray-200 flex items-center px-4 justify-between shadow-sm z-10 flex-shrink-0">
           <div className="flex items-center gap-2 max-w-[40%]">
             <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 flex-shrink-0">
               MKtoPDF
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 flex-shrink-0">v0.8.1</span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 flex-shrink-0">v0.8.2</span>
             
             <div className="h-6 w-px bg-gray-300 mx-2 flex-shrink-0"></div>
             
@@ -421,6 +451,14 @@ const App: React.FC = () => {
             </button>
 
             <button
+              onClick={() => setIsPrintHelpOpen(true)}
+              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+              title="Print help"
+            >
+              <HelpCircle size={16} />
+            </button>
+
+            <button
               onClick={handleExport}
               disabled={isExporting}
               className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-2"
@@ -453,7 +491,7 @@ const App: React.FC = () => {
               wordWrap={wordWrap}
               onToggleWordWrap={() => setWordWrap((v) => !v)}
               orientation={orientation}
-              onOrientationChange={(o) => setStyleSettings((prev) => ({ ...prev, orientation: o }))}
+              onOrientationChange={setOrientation}
             />
 
             <div className="flex-1 overflow-hidden">

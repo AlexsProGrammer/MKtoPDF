@@ -14,20 +14,21 @@ async function open(page: Page, markdown: string, last: string, settings: Record
 
 async function openPagePreview(page: Page) {
   await page.getByTitle('Page Preview').click();
-  await expect(page.locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
+  await expect(page.frameLocator('iframe[title="Print preview pages"]').locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
   await expect(page.getByText(/^(Ready to Print|Check layout|Preview failed)$/)).toBeVisible({ timeout: 40_000 });
   await expect(page.getByText('Ready to Print')).toBeVisible();
 }
 
 async function exportPdf(page: Page) {
-  await page.getByRole('button', { name: 'Export' }).click();
-  await expect(page.getByText('Export completed')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 40_000 });
 }
 
 /** Rows and text that lie inside the printable area of their page. */
 async function measure(page: Page, mode: 'preview' | 'export') {
   return page.evaluate((mode) => {
-    const doc = mode === 'export' ? document.querySelector('iframe')!.contentDocument! : document;
+    const frame = mode === 'export' ? 'iframe[data-print-frame]' : 'iframe[title="Print preview pages"]';
+    const doc = document.querySelector<HTMLIFrameElement>(frame)!.contentDocument!;
     let rows = 0;
     let badRows = 0;
     let text = '';
@@ -68,13 +69,16 @@ for (const [type, count] of [['lines', 60], ['grid', 80]] as const) {
 test('grid columns and rows have the chosen size everywhere', async ({ page }) => {
   await open(page, ':::grid[4]:::\n\nEND', 'END', { worksheetGridSizeMm: 7.5 });
   const size = () =>
-    page.evaluate(() =>
-      Array.from(document.querySelectorAll('.md-ws-row svg'), (svg) => {
-        const path = svg.querySelector('path')!;
-        const scale = (svg as SVGSVGElement).getScreenCTM()!;
-        return [svg.getBoundingClientRect().height, scale.a, path.getTotalLength() > 0 ? scale.d : 0];
-      }),
-    );
+    page.evaluate(() => {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[title="Print preview pages"]')!;
+      return [document, frame.contentDocument!].flatMap((doc) =>
+        Array.from(doc.querySelectorAll('.md-ws-row svg'), (svg) => {
+          const path = svg.querySelector('path')!;
+          const scale = (svg as SVGSVGElement).getScreenCTM()!;
+          return [svg.getBoundingClientRect().height, scale.a, path.getTotalLength() > 0 ? scale.d : 0];
+        }),
+      );
+    });
   const expected = (7.5 * 96) / 25.4;
   await openPagePreview(page);
   const sizes = await size();

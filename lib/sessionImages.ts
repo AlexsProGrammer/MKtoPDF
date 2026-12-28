@@ -82,6 +82,39 @@ export function extractMkimgIds(markdownText: string): string[] {
   return Array.from(ids);
 }
 
+const describeImage = (img: HTMLImageElement) => img.getAttribute('alt') || img.getAttribute('src') || 'Image';
+
+/** Names of the images in the document that are not in the image store. */
+export function findMissingImages(container: HTMLElement, imageSourceMap: Record<string, string>): string[] {
+  return Array.from(container.querySelectorAll('img'))
+    .filter((img) => {
+      const id = getInternalImageIdFromElement(img);
+      return !!id && !imageSourceMap[id];
+    })
+    .map(describeImage);
+}
+
+/** Names of the images that do not load, in document order. Stored images must be replaced first. */
+export async function findBrokenImages(container: HTMLElement, timeoutMs = 5000): Promise<string[]> {
+  const results = await Promise.all(
+    Array.from(container.querySelectorAll('img'), async (img) => {
+      const src = img.getAttribute('src');
+      // Images that are not stored are reported by findMissingImages.
+      if (!src || parseInternalImageId(src)) return null;
+      const probe = new Image();
+      const loaded = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), timeoutMs);
+        const done = (ok: boolean) => { clearTimeout(timer); resolve(ok); };
+        probe.onload = () => done(true);
+        probe.onerror = () => done(false);
+        probe.src = src;
+      });
+      return loaded ? null : describeImage(img);
+    }),
+  );
+  return results.filter((name): name is string => name !== null);
+}
+
 export function replaceInternalImageSources(
   container: HTMLElement,
   imageSourceMap: Record<string, string>

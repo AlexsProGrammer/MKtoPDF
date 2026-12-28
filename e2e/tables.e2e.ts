@@ -65,7 +65,8 @@ async function open(page: Page, c: Case) {
 /** Measures the paged output, either in the preview modal or in the export print frame. */
 async function measure(page: Page, mode: 'preview' | 'export') {
   return page.evaluate((mode) => {
-    const doc = mode === 'export' ? document.querySelector('iframe')!.contentDocument! : document;
+    const frame = mode === 'export' ? 'iframe[data-print-frame]' : 'iframe[title="Print preview pages"]';
+    const doc = document.querySelector<HTMLIFrameElement>(frame)!.contentDocument!;
     const visible: Record<string, number> = {};
     const columns: Record<string, number[]> = {};
     let columnJump = 0;
@@ -101,12 +102,12 @@ async function render(page: Page, mode: 'preview' | 'export') {
   if (mode === 'preview') {
     await page.getByTitle('Page Preview').click();
     // The status briefly reads "Ready to Print" before rendering starts, so wait for a page first.
-    await expect(page.locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
+    await expect(page.frameLocator('iframe[title="Print preview pages"]').locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
     await expect(page.getByText(/^(Ready to Print|Check layout|Preview failed)$/)).toBeVisible({ timeout: 40_000 });
     await expect(page.getByText('Ready to Print')).toBeVisible();
   } else {
-    await page.getByRole('button', { name: 'Export' }).click();
-    await expect(page.getByText('Export completed')).toBeVisible({ timeout: 40_000 });
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 40_000 });
   }
   return measure(page, mode);
 }
@@ -153,7 +154,7 @@ test('PDF file contains every row', async ({ page, context }) => {
   const c = { name: '', markdown: '# Head\n\n' + table(150) + after };
   await open(page, c);
   await render(page, 'export');
-  const html = await page.evaluate(() => '<!DOCTYPE html>' + document.querySelector('iframe')!.contentDocument!.documentElement.outerHTML);
+  const html = await page.evaluate(() => '<!DOCTYPE html>' + document.querySelector<HTMLIFrameElement>('iframe[data-print-frame]')!.contentDocument!.documentElement.outerHTML);
 
   const printPage = await context.newPage();
   await printPage.goto('/');

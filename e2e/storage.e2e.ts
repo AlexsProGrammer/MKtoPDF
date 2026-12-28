@@ -84,14 +84,14 @@ test('a large font survives a reload and reaches preview and export', async ({ p
   const failed: string[] = [];
   page.on('console', (m) => { if (/decode|OTS|Failed to load resource/i.test(m.text())) failed.push(m.text()); });
   await page.getByTitle('Page Preview').click();
-  await expect(page.locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
+  await expect(page.frameLocator('iframe[title="Print preview pages"]').locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
   await expect(page.getByText('Ready to Print')).toBeVisible({ timeout: 40_000 });
   await page.reload();
   await expect.poll(() => fontStatus(page, 'Big Font')).toContain('loaded');
-  await page.getByRole('button', { name: 'Export' }).click();
-  await expect(page.getByText(/Export completed|Please check the PDF/)).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByText(/Print dialog opened|Please check the PDF/)).toBeVisible({ timeout: 40_000 });
   const frameFont = await page.evaluate(async () => {
-    const faces = [...document.querySelector('iframe')!.contentDocument!.fonts].filter((f) => f.family.replace(/"/g, '') === 'Big Font');
+    const faces = [...document.querySelector<HTMLIFrameElement>('iframe[data-print-frame]')!.contentDocument!.fonts].filter((f) => f.family.replace(/"/g, '') === 'Big Font');
     await Promise.all(faces.map((f) => f.load().catch(() => {})));
     return faces.map((f) => f.status);
   });

@@ -1,0 +1,176 @@
+/** Turns document HTML into finished pages. Used by Page Preview and by export. */
+import type { Previewer as PreviewerType } from 'pagedjs';
+import { checkPagination, PaginationReport, registerTableHandlers, toPagedContent } from '../pagedDocument';
+import { findBrokenImages, findMissingImages, inlineImageSourcesForExport, replaceInternalImageSources } from '../sessionImages';
+import { hasCustomHeaderFooter } from '../headerFooter';
+import type { StyleSettings } from '../styleSettings';
+import { buildDocumentCss } from './documentCss';
+import { getPageGeometry, Orientation } from './geometry';
+
+export interface PaginateInput {
+  html: string;
+  settings: StyleSettings;
+  orientation: Orientation;
+  title: string;
+  images: Record<string, string>;
+  target: HTMLElement;
+  isStale?: () => boolean;
+}
+
+export interface PaginateResult {
+  pageCount: number;
+  report: PaginationReport;
+  missingImages: string[];
+  /** CSS created by Paged.js for these pages. */
+  css: string;
+  destroy(): void;
+}
+
+export class StaleRenderError extends Error {
+  constructor() {
+    super('A newer render replaced this one');
+    this.name = 'StaleRenderError';
+  }
+}
+
+/** An invisible place to lay pages out. Paged.js has to measure them, so it is part of the page. */
+export function createRenderTarget(settings: StyleSettings, orientation: Orientation): HTMLDivElement {
+  const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
+  const target = document.createElement('div');
+  target.setAttribute('aria-hidden', 'true');
+  target.setAttribute('data-render-target', '');
+  Object.assign(target.style, {
+    position: 'fixed',
+    left: '-10000px',
+    top: '0',
+    width: `${geometry.contentWidthMm}mm`,
+    minHeight: `${geometry.contentHeightMm}mm`,
+    pointerEvents: 'none',
+    opacity: '0',
+  });
+  document.body.appendChild(target);
+  return target;
+}
+
+// Only one render at a time: Paged.js shares handlers and styles, and rendering
+// switches off ResizeObserver for the whole page.
+let queue: Promise<unknown> = Promise.resolve();
+
+export function paginate(input: PaginateInput): Promise<PaginateResult> {
+  const result = queue.then(() => render(input));
+  queue = result.catch(() => undefined);
+  return result;
+}
+
+function destroyPreviewer(previewer: PreviewerType) {
+  for (const part of [previewer.chunker, previewer.polisher]) {
+    try {
+      part?.destroy?.();
+    } catch {
+      // A previewer that failed early has nothing to remove.
+    }
+  }
+}
+
+async function withoutResizeObserver<T>(run: () => Promise<T>): Promise<T> {
+  const original = globalThis.ResizeObserver;
+  try {
+    (globalThis as any).ResizeObserver = undefined;
+    return await run();
+  } finally {
+    globalThis.ResizeObserver = original;
+  }
+}
+
+/** Paged.js can lose a horizontal line at the end of a page, so lines become blocks. */
+function replaceHrsForPagedJS(container: HTMLElement) {
+  for (const hr of Array.from(container.querySelectorAll('hr:not(.print-page-break)'))) {
+    const replacement = document.createElement('div');
+    replacement.className = 'md-hr-block';
+    replacement.setAttribute('aria-hidden', 'true');
+    const inner = document.createElement('span');
+    inner.className = 'md-hr-inner';
+    inner.textContent = '\u00A0';
+    replacement.appendChild(inner);
+    hr.replaceWith(replacement);
+  }
+}
+
+function applyRetryPageBreaks(container: HTMLElement) {
+  for (const heading of Array.from(container.querySelectorAll('h2'))) {
+    heading.style.breakBefore = 'page';
+    heading.style.pageBreakBefore = 'always';
+  }
+}
+
+async function render({ html, settings, orientation, title, images, target, isStale }: PaginateInput): Promise<PaginateResult> {
+  const checkStale = () => {
+    if (isStale?.()) throw new StaleRenderError();
+  };
+  checkStale();
+
+  // Loaded late, so that importing this module does not load Mermaid and Paged.js.
+  const { postProcessHtml } = await import('../markdownEngine');
+  const { Previewer } = await import('pagedjs/dist/paged.js');
+  await registerTableHandlers();
+
+  const content = document.createElement('div');
+  content.innerHTML = html;
+  let missingImages: string[] = [];
+  try {
+    await postProcessHtml(content, settings);
+    missingImages = findMissingImages(content, images);
+    replaceInternalImageSources(content, images);
+    await inlineImageSourcesForExport(content, images);
+    missingImages.push(...(await findBrokenImages(content)));
+  } catch (error) {
+    console.warn('Post-processing warning:', error);
+  }
+  replaceHrsForPagedJS(content);
+  checkStale();
+
+  const stylesUrl = URL.createObjectURL(new Blob([buildDocumentCss(settings, orientation, title)], { type: 'text/css' }));
+  let previewer: PreviewerType | undefined;
+  let finished = false;
+
+  const layOut = async (wrapper: HTMLElement) => {
+    const current: PreviewerType = new Previewer();
+    previewer = current;
+    // Stops an outdated render at its next page. The queue waits until it has ended.
+    current.chunker.hooks.beforePageLayout.register(checkStale);
+    await withoutResizeObserver(() => current.preview(toPagedContent(wrapper), [stylesUrl], target));
+  };
+
+  try {
+    try {
+      await layOut(content.cloneNode(true) as HTMLElement);
+    } catch (error) {
+      checkStale();
+      if (!(error instanceof TypeError)) throw error;
+      console.warn('Page layout failed, trying again with forced page breaks:', error);
+      destroyPreviewer(previewer!);
+      target.innerHTML = '';
+      const retry = content.cloneNode(true) as HTMLElement;
+      applyRetryPageBreaks(retry);
+      await layOut(retry);
+    }
+    checkStale();
+
+    const done = previewer!;
+    const pageCount = target.querySelectorAll('.pagedjs_page').length;
+    if (!pageCount) throw new Error('No printable pages were generated');
+    // Must run while the pages are in the live DOM, so they can be measured.
+    const report = checkPagination(done.chunker.source, target);
+    if (report.missing > 0 || report.clipped > 0) {
+      console.warn('Content may be missing or cut off', report);
+    }
+    const css = (done.polisher.inserted as HTMLStyleElement[]).map((style) => style.textContent ?? '').join('\n');
+    finished = true;
+    return { pageCount, report, missingImages, css, destroy: () => destroyPreviewer(done) };
+  } finally {
+    URL.revokeObjectURL(stylesUrl);
+    if (!finished && previewer) destroyPreviewer(previewer);
+  }
+}
+
+export const isIncomplete = (report: PaginationReport) => report.missing > 0 || report.clipped > 0;

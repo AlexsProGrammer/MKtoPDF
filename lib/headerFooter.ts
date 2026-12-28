@@ -1,3 +1,4 @@
+import { escapeCssString } from './cssText';
 import { StyleSettings } from './styleSettings';
 
 export const HEADER_FOOTER_COLOR = '#64748b';
@@ -20,15 +21,6 @@ type ContentToken =
   | { type: 'text'; value: string }
   | { type: 'page' }
   | { type: 'pages' };
-
-function escapeCssString(value: string): string {
-  return value
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    // The rules are written into a <style> element, which "</style>" would close.
-    .replace(/</g, '\\3C ')
-    .replace(/\r\n|\r|\n/g, '\\A ');
-}
 
 function normalizeCommand(raw: string, docName?: string): ContentToken {
   const keyword = raw.replace(/[{}\s]/g, '').toLowerCase();

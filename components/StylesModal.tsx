@@ -29,27 +29,40 @@ const ColorInput: React.FC<{
     value: string;
     onChange: (v: string) => void;
     placeholder?: string;
-}> = ({ label, value, onChange, placeholder }) => (
-    <div className="flex items-center justify-between gap-3">
-        <label className="text-sm text-gray-600 font-medium">{label}</label>
-        <div className="flex items-center gap-2">
-            <input
-                type="color"
-                value={value || '#000000'}
-                onChange={(e) => onChange(e.target.value)}
-                className="w-8 h-8 rounded-lg border border-gray-200 cursor-pointer"
-                style={{ padding: 0 }}
-            />
-            <input
-                type="text"
-                value={value}
-                placeholder={placeholder || ''}
-                onChange={(e) => onChange(e.target.value)}
-                className="w-24 px-2 py-1 text-xs font-mono bg-gray-50 border border-gray-200 rounded-md"
-            />
+}> = ({ label, value, onChange, placeholder }) => {
+    // What is typed is kept here, and only applied once it is a color.
+    const [text, setText] = useState(value);
+    useEffect(() => setText(value), [value]);
+    const isValid = (color: string) => color === '' || CSS.supports('color', color);
+    const invalid = !isValid(text);
+
+    return (
+        <div className="flex items-center justify-between gap-3">
+            <label className="text-sm text-gray-600 font-medium">{label}</label>
+            <div className="flex items-center gap-2">
+                <input
+                    type="color"
+                    value={value || '#000000'}
+                    onChange={(e) => onChange(e.target.value)}
+                    className="w-8 h-8 rounded-lg border border-gray-200 cursor-pointer"
+                    style={{ padding: 0 }}
+                />
+                <input
+                    type="text"
+                    value={text}
+                    placeholder={placeholder || ''}
+                    aria-label={label}
+                    aria-invalid={invalid}
+                    onChange={(e) => {
+                        setText(e.target.value);
+                        if (isValid(e.target.value)) onChange(e.target.value);
+                    }}
+                    className={clsx('w-24 px-2 py-1 text-xs font-mono bg-gray-50 border rounded-md', invalid ? 'border-red-500' : 'border-gray-200')}
+                />
+            </div>
         </div>
-    </div>
-);
+    );
+};
 
 const SliderInput: React.FC<{
     label: string;

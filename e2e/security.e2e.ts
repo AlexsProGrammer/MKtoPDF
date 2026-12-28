@@ -51,8 +51,13 @@ for (const route of ROUTES) {
     await expect(page.getByText('Ready to Print')).toBeVisible({ timeout: 40_000 });
     await page.reload();
     await expect(page.locator('.prose-preview').first()).toContainText('END', { timeout: 20_000 });
-    await page.getByRole('button', { name: 'Export' }).click();
-    await expect(page.getByText(/Export completed|Please check the PDF/)).toBeVisible({ timeout: 40_000 });
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const done = page.getByText(/Print dialog opened|Please check the PDF/);
+    // Some cases leave a broken image behind, which the export asks about first.
+    const anyway = page.getByRole('button', { name: 'Export anyway' });
+    await expect(done.or(anyway)).toBeVisible({ timeout: 40_000 });
+    if (await anyway.isVisible()) await anyway.click();
+    await expect(done).toBeVisible({ timeout: 40_000 });
     // Sequence diagrams load late, so a shorter wait can miss a script.
     await page.waitForTimeout(5000);
     expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined();
@@ -70,7 +75,7 @@ test('flowcharts and sequence diagrams still render', async ({ page }) => {
 test('the document title is the title of the print page', async ({ page }) => {
   const title = 'Report <1> & "two"';
   await open(page, { name: '', markdown: 'text', title });
-  await page.getByRole('button', { name: 'Export' }).click();
-  await expect(page.getByText('Export completed')).toBeVisible({ timeout: 40_000 });
-  expect(await page.evaluate(() => document.querySelector('iframe')!.contentDocument!.title)).toBe(title);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 40_000 });
+  expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('iframe[data-print-frame]')!.contentDocument!.title)).toBe(title);
 });

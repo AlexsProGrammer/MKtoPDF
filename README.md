@@ -21,8 +21,10 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 - Margins: None
 - Scale: Fit to Page width
 - Print headers and footers: Deactivated
-- Print backgrounds (optional): Activated
-- Destination (optional): Save as PDF
+- Print backgrounds: Activated
+- Destination: Save as PDF
+
+The app shows these settings when you export, and the **?** button next to **Export** opens them again. `Ctrl+P` (`Cmd+P` on a Mac) starts the export.
 
 
 ## Getting Started

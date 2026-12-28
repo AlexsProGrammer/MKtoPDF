@@ -551,6 +551,15 @@ export function normalizeTableCellLineBreaks(container: HTMLElement): void {
   });
 }
 
+/** Marks finished tasks, so that styles do not need :has(), which Paged.js cannot handle. */
+export function markCheckedTasks(container: HTMLElement): void {
+  container.querySelectorAll('li.task-list-item').forEach((item) => {
+    // In a list with empty lines between items, the checkbox sits inside a paragraph.
+    const box = item.querySelector(':scope > input[type="checkbox"], :scope > p:first-child > input[type="checkbox"]');
+    item.classList.toggle('task-checked', !!box?.hasAttribute('checked'));
+  });
+}
+
 /**
  * Full post-processing pipeline for rendered HTML.
  * Runs all DOM transformations: callouts, mermaid, code labels, math.
@@ -569,6 +578,7 @@ export async function postProcessHtml(
   normalizeTablesForPagination(container, settings?.tableRepeatHeader ?? true);
   normalizeTableCellLineBreaks(container);
   renderWorksheets(container);
+  markCheckedTasks(container);
   transformCallouts(container, settings);
   await renderMermaidDiagrams(container);
   addCodeLanguageLabels(container, settings);

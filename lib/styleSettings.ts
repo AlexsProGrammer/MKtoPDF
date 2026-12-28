@@ -1,3 +1,5 @@
+import { escapeCssString } from './cssText';
+
 /** An uploaded font. The file is in the database; `url` points to it while the app is open. */
 export interface CustomFont {
     name: string;
@@ -132,7 +134,7 @@ export function resolveFontFamily(key: string, customFonts: CustomFont[] = []): 
     if (FONT_FAMILIES[key]) return FONT_FAMILIES[key];
     // Custom font — the @font-face name is the font name itself
     const custom = customFonts.find((f) => f.name === key);
-    if (custom) return `"${custom.name}", sans-serif`;
+    if (custom) return `"${escapeCssString(custom.name)}", sans-serif`;
     return FONT_FAMILIES.sans;
 }
 
@@ -196,7 +198,7 @@ export function buildFontFaceRules(customFonts: CustomFont[] | undefined): strin
     return customFonts
         .map(
             (f) =>
-                `@font-face { font-family: "${f.name}"; src: url("${f.url}"); font-weight: normal; font-style: normal; }`
+                `@font-face { font-family: "${escapeCssString(f.name)}"; src: url("${escapeCssString(f.url)}"); font-weight: normal; font-style: normal; }`
         )
         .join('\n');
 }
@@ -210,19 +212,19 @@ export function stylesToCSSVars(settings: StyleSettings): Record<string, string>
         '--md-heading-font-family': resolveFontFamily(settings.headingFontFamily, settings.customFonts),
         '--md-font-size': `${settings.fontSize}px`,
         '--md-line-height': `${settings.lineHeight}`,
-        '--md-accent-color': settings.accentColor,
-        '--md-heading-color': settings.headingColor,
-        '--md-h1-color': settings.h1Color || settings.headingColor,
-        '--md-h2-color': settings.h2Color || settings.headingColor,
-        '--md-h3-color': settings.h3Color || settings.headingColor,
-        '--md-h4-color': settings.h4Color || settings.headingColor,
-        '--md-text-color': settings.textColor,
-        '--md-p-color': settings.paragraphColor || settings.textColor,
-        '--md-bg-color': settings.backgroundColor,
-        '--md-code-bg': settings.codeBgColor,
+        '--md-accent-color': settings.accentColor || '#4f46e5',
+        '--md-heading-color': settings.headingColor || '#1e293b',
+        '--md-h1-color': settings.h1Color || settings.headingColor || '#1e293b',
+        '--md-h2-color': settings.h2Color || settings.headingColor || '#1e293b',
+        '--md-h3-color': settings.h3Color || settings.headingColor || '#1e293b',
+        '--md-h4-color': settings.h4Color || settings.headingColor || '#1e293b',
+        '--md-text-color': settings.textColor || '#334155',
+        '--md-p-color': settings.paragraphColor || settings.textColor || '#334155',
+        '--md-bg-color': settings.backgroundColor || '#ffffff',
+        '--md-code-bg': settings.codeBgColor || '#f6f8fa',
         '--md-code-color': settings.codeTextColor || 'inherit',
         '--md-code-white-space': settings.codeBlockWrap ? 'pre-wrap' : 'pre',
-        '--md-link-color': settings.linkColor || settings.accentColor,
+        '--md-link-color': settings.linkColor || settings.accentColor || '#4f46e5',
         '--md-callout-text-color': settings.calloutTextColor || '#475569',
         '--md-table-border': settings.tableBorderColor || '#e2e8f0',
         '--md-table-header-bg': settings.tableHeaderBg || '#f1f5f9',
@@ -230,14 +232,6 @@ export function stylesToCSSVars(settings: StyleSettings): Record<string, string>
         '--md-table-stripe-bg': settings.tableStripeColor || '#fafbfc',
         '--md-max-width': `${settings.maxContentWidth}px`,
         '--md-p-align': settings.paragraphAlign,
-        '--md-header-footer-color': settings.headerFooterColor || '#64748b',
-        // Header & Footer content
-        '--md-header-left': `"${settings.headerLeft}"`,
-        '--md-header-center': `"${settings.headerCenter}"`,
-        '--md-header-right': `"${settings.headerRight}"`,
-        '--md-footer-left': `"${settings.footerLeft}"`,
-        '--md-footer-center': `"${settings.footerCenter}"`,
-        '--md-footer-right': `"${settings.footerRight}"`,
     };
 }
 

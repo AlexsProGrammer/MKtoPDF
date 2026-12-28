@@ -1,0 +1,60 @@
+/** The HTML page that holds finished pages, for printing and for Page Preview. */
+import katexCss from 'katex/dist/katex.min.css?inline';
+import printBaseCss from '../../styles/print-base.css?inline';
+import type { Orientation } from './geometry';
+import { getPageGeometry } from './geometry';
+
+export interface FrameInput {
+  pagesHtml: string;
+  /** CSS created by Paged.js for these pages. */
+  css: string;
+  orientation: Orientation;
+  background: string;
+}
+
+const PRINT_LAYOUT = (orientation: Orientation, widthMm: number) => `
+/* A page margin of 0 makes Chrome preselect "None" and drop its own headers and footers.
+   Paged.js has already put the margins into the pages. */
+@page { margin: 0; size: A4 ${orientation}; }
+.print-root { width: ${widthMm}mm; min-width: ${widthMm}mm; margin: 0 auto; }
+.pagedjs_pages { display: block !important; padding: 0 !important; width: ${widthMm}mm !important; margin: 0 auto !important; }
+.pagedjs_page { margin: 0 auto !important; box-shadow: none !important; break-after: page; page-break-after: always; }
+.pagedjs_page:last-child { break-after: auto; page-break-after: auto; }
+/* The pages are already split here. Breaking again would add empty pages. */
+.page-break, hr.print-page-break { break-before: auto !important; page-break-before: auto !important; }
+`;
+
+const SCREEN_LAYOUT = `
+body { background: #e9eaee; }
+.print-root { width: max-content; min-width: 100%; padding: 2rem; }
+.pagedjs_pages { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.pagedjs_page { flex: none; margin-bottom: 2rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06); }
+`;
+
+/** Syntax highlighting colors, which the app loads with a link in index.html. */
+const codeColorLinks = () =>
+  Array.from(document.querySelectorAll('link[rel="stylesheet"][href*="highlight.js"]'), (link) => link.outerHTML).join('');
+
+export function buildFrameDocument({ pagesHtml, css, orientation, background }: FrameInput, purpose: 'print' | 'screen'): string {
+  const { pageWidthMm } = getPageGeometry(orientation, false);
+  // The background comes from stored settings and must not end the style element.
+  const bg = background.replace(/[<>{};]/g, '');
+  const layout = purpose === 'print'
+    ? `${PRINT_LAYOUT(orientation, pageWidthMm)} html, body, .print-root { background: ${bg}; }`
+    : SCREEN_LAYOUT;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <style>${printBaseCss}</style>
+  <style>${katexCss}</style>
+  ${codeColorLinks()}
+  <style data-pagedjs-inserted-styles>${css.replace(/<\/style/gi, '<\\/style')}</style>
+  <style>${layout}</style>
+</head>
+<body><div class="print-root">${pagesHtml}</div></body>
+</html>`;
+}

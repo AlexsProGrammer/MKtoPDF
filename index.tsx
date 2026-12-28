@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { migrateStorage } from './lib/storage/migrate';
+import './styles/document.css';
+// After the document styles: the live preview adds screen-only extras to them.
 import './index.css';
 
 const rootElement = document.getElementById('root');
