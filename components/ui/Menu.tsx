@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import clsx from 'clsx';
+import { Check } from 'lucide-react';
 
 const MARGIN = 8;
 
@@ -25,7 +26,7 @@ export const Menu: React.FC<MenuProps> = ({ button, label, role = 'menu', onClos
     menu.style.top = `${top}px`;
     menu.style.maxHeight = `${Math.max(120, window.innerHeight - top - MARGIN)}px`;
     menu.style.left = `${Math.max(MARGIN, Math.min(anchor.left, window.innerWidth - menu.offsetWidth - MARGIN))}px`;
-    menu.querySelector<HTMLElement>('[role="menuitem"], input, button')?.focus({ preventScroll: true });
+    menu.querySelector<HTMLElement>('[role^="menuitem"], input, button')?.focus({ preventScroll: true });
   }, [button]);
 
   useEffect(() => {
@@ -33,9 +34,13 @@ export const Menu: React.FC<MenuProps> = ({ button, label, role = 'menu', onClos
     const onMouseDown = (e: MouseEvent) => {
       if (outside(e.target) && !button.contains(e.target as Node)) onClose();
     };
-    // The menu would no longer be next to its button.
+    // The menu would no longer be next to its button. A scroll that did not move the button,
+    // such as the one that brought it into view before the click, does not matter.
+    const start = button.getBoundingClientRect();
     const onMove = (e: Event) => {
-      if (outside(e.target)) onClose();
+      if (!outside(e.target)) return;
+      const now = button.getBoundingClientRect();
+      if (e.type === 'resize' || Math.abs(now.left - start.left) > 1 || Math.abs(now.top - start.top) > 1) onClose();
     };
     document.addEventListener('mousedown', onMouseDown);
     window.addEventListener('resize', onMove);
@@ -56,7 +61,7 @@ export const Menu: React.FC<MenuProps> = ({ button, label, role = 'menu', onClos
       return;
     }
     if (role !== 'menu') return;
-    const items = Array.from(ref.current!.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const items = Array.from(ref.current!.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
     const current = items.indexOf(document.activeElement as HTMLElement);
     const next = {
       ArrowDown: (current + 1) % items.length,
@@ -85,12 +90,15 @@ export const Menu: React.FC<MenuProps> = ({ button, label, role = 'menu', onClos
 
 interface MenuItemProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: React.ReactNode;
+  /** Set for items that switch something on and off. */
+  checked?: boolean;
 }
 
-export const MenuItem: React.FC<MenuItemProps> = ({ icon, className, children, ...props }) => (
+export const MenuItem: React.FC<MenuItemProps> = ({ icon, checked, className, children, ...props }) => (
   <button
     type="button"
-    role="menuitem"
+    role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+    aria-checked={checked}
     tabIndex={-1}
     className={clsx(
       'flex items-center gap-2 w-full text-left px-3 py-1.5 text-sm text-gray-700',
@@ -101,6 +109,7 @@ export const MenuItem: React.FC<MenuItemProps> = ({ icon, className, children, .
   >
     {icon}
     {children}
+    {checked && <Check size={14} aria-hidden="true" className="ml-auto" />}
   </button>
 );
 

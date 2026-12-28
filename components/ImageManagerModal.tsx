@@ -1,8 +1,8 @@
-import React, { useRef, useState, useMemo, useEffect } from 'react';
+import React, { useRef, useState, useMemo, useEffect, useId } from 'react';
 import { X, Upload, Copy, Trash2, PlusCircle, Image as ImageIcon, ImageOff, RefreshCw } from 'lucide-react';
 import { SessionImageAsset, buildInternalImageUrl, extractMkimgIds } from '../lib/sessionImages';
 import { toast } from 'sonner';
-import { Dialog, primary, secondary } from './ExportDialogs';
+import { Dialog, MessageDialog, primary, secondary } from './ui/Dialog';
 
 interface ImageManagerModalProps {
   isOpen: boolean;
@@ -45,6 +45,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
   usage,
   onRemoveUnused,
 }) => {
+  const titleId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const reuploadInputRef = useRef<HTMLInputElement>(null);
   const [reuploadTargetId, setReuploadTargetId] = useState<string | null>(null);
@@ -100,16 +101,12 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Images" className="fixed inset-0 z-[110] flex items-center justify-center" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div
-        className="relative w-full max-w-2xl bg-white rounded-2xl border border-gray-200 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog labelledBy={titleId} onClose={onClose} className="z-[110] items-center justify-center p-2 md:p-4 backdrop-blur-sm">
+      <div className="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900">Images</h3>
+            <h2 id={titleId} className="text-lg font-semibold text-gray-900">Images</h2>
             {persistent ? (
               <p className="text-xs text-gray-500">
                 Saved in this browser only. Images are not uploaded anywhere.
@@ -125,6 +122,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
             onClick={onClose}
             className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-700"
             title="Close"
+            aria-label="Close"
           >
             <X size={18} />
           </button>
@@ -148,7 +146,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
           )}
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto">
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
           {/* ── Missing images section ── */}
           {missingIds.length > 0 && (
             <div className="px-5 pt-4 pb-3 border-b border-amber-100 bg-amber-50/60">
@@ -170,7 +168,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
                         {altText && (
                           <p className="text-sm font-medium text-gray-800 truncate">{altText}</p>
                         )}
-                        <p className="text-xs text-gray-400 font-mono truncate">{buildInternalImageUrl(id)}</p>
+                        <p className="text-xs text-gray-500 font-mono truncate">{buildInternalImageUrl(id)}</p>
                         <p className="text-xs text-amber-600 mt-0.5">Image missing — re-upload to restore</p>
                       </div>
                       <button
@@ -192,12 +190,12 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
           <div className="p-5 space-y-3">
             {images.length === 0 && missingIds.length === 0 ? (
               <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
-                <ImageIcon className="mx-auto text-gray-400" size={24} />
+                <ImageIcon className="mx-auto text-gray-500" size={24} />
                 <p className="mt-2 text-sm text-gray-600">No images yet.</p>
               </div>
             ) : images.length === 0 ? null : (
               images.map((img) => (
-                <div key={img.id} className="flex items-center gap-3 rounded-lg border border-gray-200 p-3">
+                <div key={img.id} className="flex flex-wrap sm:flex-nowrap items-center gap-3 rounded-lg border border-gray-200 p-3">
                   <img
                     src={img.objectUrl}
                     alt={img.name}
@@ -211,14 +209,14 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
                     </p>
                     <p className="text-xs text-gray-500 truncate">{buildInternalImageUrl(img.id)}</p>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button onClick={() => onInsertImage(img.id, img.name)} className="p-2 rounded-md border border-gray-200 hover:bg-gray-50 text-gray-600" title="Insert markdown">
+                  <div className="flex w-full sm:w-auto justify-end items-center gap-1.5">
+                    <button onClick={() => onInsertImage(img.id, img.name)} className="p-2 rounded-md border border-gray-200 hover:bg-gray-50 text-gray-600" title="Insert markdown" aria-label={`Insert ${img.name}`}>
                       <PlusCircle size={16} />
                     </button>
-                    <button onClick={() => handleCopyUrl(img.id)} className="p-2 rounded-md border border-gray-200 hover:bg-gray-50 text-gray-600" title="Copy internal URL">
+                    <button onClick={() => handleCopyUrl(img.id)} className="p-2 rounded-md border border-gray-200 hover:bg-gray-50 text-gray-600" title="Copy internal URL" aria-label={`Copy the URL of ${img.name}`}>
                       <Copy size={16} />
                     </button>
-                    <button onClick={() => (usage[img.id] ? setConfirm({ type: 'delete', image: img }) : onDeleteImage(img.id))} className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50" title="Delete image">
+                    <button onClick={() => (usage[img.id] ? setConfirm({ type: 'delete', image: img }) : onDeleteImage(img.id))} className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50" title="Delete image" aria-label="Delete image">
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -230,13 +228,12 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
       </div>
 
       {confirm && (
-        <div onClick={(e) => e.stopPropagation()}>
-          <Dialog
+        <MessageDialog
             title={confirm.type === 'delete' ? 'Delete a used image?' : 'Remove unused images?'}
-            onCancel={() => setConfirm(null)}
+            onClose={() => setConfirm(null)}
             actions={
               <>
-                <button className={secondary} autoFocus onClick={() => setConfirm(null)}>Cancel</button>
+                <button className={secondary} data-autofocus onClick={() => setConfirm(null)}>Cancel</button>
                 <button
                   className={primary}
                   onClick={() => {
@@ -263,9 +260,8 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
                 </ul>
               </>
             )}
-          </Dialog>
-        </div>
+        </MessageDialog>
       )}
-    </div>
+    </Dialog>
   );
 };

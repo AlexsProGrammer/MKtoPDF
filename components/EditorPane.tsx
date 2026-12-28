@@ -29,13 +29,24 @@ const SHORTCUT_KEYS = Prec.high(keymap.of(SHORTCUTS.flatMap(({ key, command }) =
   },
 }] : []))));
 
+// `Esc` and then `Tab` leave the editor. CodeMirror does that itself only if nothing else used
+// the `Esc`, and the completion list takes it even while it is not visible. An observer sees
+// every key.
+const LEAVE_KEYS = EditorView.domEventObservers({
+  keydown(event, view) {
+    if (event.key === 'Escape') view.setTabFocusMode(2000);
+  },
+});
+
 export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange, onImageFiles }) => {
   // In a ref, so that a new function does not reconfigure the editor.
   const imageFiles = useRef(onImageFiles);
   imageFiles.current = onImageFiles;
   const extensions = useMemo(() => [
     markdown(),
+    EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
     SHORTCUT_KEYS,
+    LEAVE_KEYS,
     EditorView.domEventHandlers({
       paste(event) {
         const { images, others } = splitImageFiles(event.clipboardData);

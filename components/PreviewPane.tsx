@@ -117,18 +117,20 @@ export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
   return (
     <div
       ref={ref}
+      // So that it can be scrolled with the keyboard.
+      tabIndex={0}
       className={clsx(
-        "h-full overflow-y-auto p-8 bg-gray-50",
+        "h-full overflow-y-auto p-2 md:p-8 bg-gray-50",
         "prose-preview-container"
       )}
     >
       <div
-        className="prose-preview mx-auto shadow-sm p-10 min-h-full rounded-lg relative"
+        className="prose-preview mx-auto shadow-sm p-4 md:p-10 min-h-full rounded-lg relative"
         style={{
           ...stylesToCSSVars(styleSettings),
           ...(showPageBreakLines && {
             // The text width of the printed page, plus the padding of this box.
-            width: `calc(min(var(--md-max-width), ${contentWidthMm}mm) + 5rem)`,
+            width: `calc(min(var(--md-max-width), ${contentWidthMm}mm) + var(--preview-padding-x))`,
             maxWidth: 'none',
             '--page-lines-height': `${contentHeightMm}mm`,
           }),

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bold, Italic, Strikethrough, Underline,
   Heading1, Heading2, Heading3,
@@ -20,6 +20,7 @@ import {
 import { tooltip } from '../lib/shortcuts';
 import { DropdownButton, IconButton, Separator, type OpenMenu } from './ui/ToolbarButtons';
 import { Menu, MenuItem, MenuSeparator } from './ui/Menu';
+import { NARROW, useMediaQuery } from '../hooks/useMediaQuery';
 
 interface ToolbarProps {
   editorView: EditorView | null;
@@ -108,6 +109,31 @@ const TABLE = `| Header 1 | Header 2 | Header 3 |
 
 const HIGHLIGHT_STYLE = { padding: '0.1em 0.2em', 'border-radius': '3px' };
 
+// Kept from the start: Paged.js switches ResizeObserver off while it lays out pages.
+const SizeObserver = typeof ResizeObserver === 'undefined' ? undefined : ResizeObserver;
+
+/** Whether more of a sideways scrolling row is hidden on the left or on the right. */
+function useScrollEdges(ref: React.RefObject<HTMLElement | null>) {
+  const [left, setLeft] = useState(false);
+  const [right, setRight] = useState(false);
+  useEffect(() => {
+    const row = ref.current!;
+    const measure = () => {
+      setLeft(row.scrollLeft > 1);
+      setRight(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+    };
+    measure();
+    row.addEventListener('scroll', measure, { passive: true });
+    const observer = SizeObserver && new SizeObserver(measure);
+    observer?.observe(row);
+    return () => {
+      row.removeEventListener('scroll', measure);
+      observer?.disconnect();
+    };
+  }, [ref]);
+  return { left, right };
+}
+
 const ToolbarComponent: React.FC<ToolbarProps> = ({
   editorView, formats, onOpenImageManager, onUploadImages, customFonts, onUploadFont,
   wordWrap, onToggleWordWrap, orientation, onOrientationChange,
@@ -119,6 +145,9 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
   const fontInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const active: ActiveFormats = JSON.parse(formats);
+  const isNarrow = useMediaQuery(NARROW);
+  const row = useRef<HTMLDivElement>(null);
+  const more = useScrollEdges(row);
 
   /** Applies a change from lib/editorCommands, returns to the editor and closes the menu. */
   const run = (command: (state: EditorState) => TransactionSpec) => {
@@ -187,29 +216,31 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
     </Menu>
   );
 
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-0.5 p-1.5 bg-white border-b border-gray-200 shadow-sm relative z-30">
-
+  const groups = {
+    history: (
+      <>
         {/* Undo / Redo */}
         <div className="flex items-center gap-0.5 px-0.5">
           <IconButton icon={Undo2} label="Undo" title={tooltip('Undo', 'undo')} onClick={() => history(undo)} />
           <IconButton icon={Redo2} label="Redo" title={tooltip('Redo', 'redo')} onClick={() => history(redo)} />
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    paragraph: (
+      <>
         <DropdownButton {...dropdown} name="paragraph" title="Paragraph Style">
           {PARAGRAPH_OPTIONS.find((o) => o.kind === active.block)?.short ?? OTHER_BLOCKS[active.block]}
         </DropdownButton>
-
-        <Separator />
-
+      </>
+    ),
+    font: (
+      <>
         <DropdownButton {...dropdown} name="font" title="Font Family">Font</DropdownButton>
         <DropdownButton {...dropdown} name="size" title="Font Size">Size</DropdownButton>
-
-        <Separator />
-
+      </>
+    ),
+    inline: (
+      <>
         {/* Inline formatting */}
         <div className="flex items-center gap-0.5 px-0.5">
           {INLINE_BUTTONS.map((b) => (
@@ -223,9 +254,10 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
             />
           ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    color: (
+      <>
         <DropdownButton {...dropdown} name="textColor" title="Text Color" popup="dialog" chevron={false}>
           <Type size={16} strokeWidth={2.5} />
           <span className="block w-4 h-1 rounded-sm" style={{ backgroundColor: textColor }} />
@@ -234,9 +266,10 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
           <Paintbrush size={16} strokeWidth={2.5} />
           <span className="block w-4 h-1 rounded-sm" style={{ backgroundColor: bgColor }} />
         </DropdownButton>
-
-        <Separator />
-
+      </>
+    ),
+    align: (
+      <>
         {/* Alignment */}
         <div className="flex items-center gap-0.5 px-0.5">
           {ALIGN_BUTTONS.map((b) => (
@@ -244,9 +277,10 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
               active={active.align === b.align} onClick={() => align(b.align)} />
           ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    list: (
+      <>
         {/* Lists */}
         <div className="flex items-center gap-0.5 px-0.5">
           {LIST_BUTTONS.map((b) => (
@@ -254,9 +288,10 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
               active={active.block === b.kind} onClick={() => block(b.kind)} />
           ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    heading: (
+      <>
         {/* Headings */}
         <div className="flex items-center gap-0.5 px-0.5">
           {HEADING_BUTTONS.map((b) => (
@@ -264,9 +299,10 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
               active={active.block === b.kind} onClick={() => block(b.kind)} />
           ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    insert: (
+      <>
         {/* Insert */}
         <div className="flex items-center gap-0.5 px-0.5">
           <IconButton icon={Link} label="Link" title={tooltip('Link', 'link')} onClick={() => run(toggleLink)} />
@@ -281,9 +317,10 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
           <IconButton icon={Subscript} label="Subscript" title="Subscript"
             active={active.inline.includes('sub')} onClick={() => format('sub')} />
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    page: (
+      <>
         {/* Orientation / Word Wrap / Page Break / Line Break */}
         <div className="flex items-center gap-0.5 px-0.5">
           <select
@@ -302,12 +339,39 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
             onClick={() => run((s) => insertBlock(s, '<div class="page-break"></div>'))} />
           <IconButton icon={CornerDownRight} label="Line break" title="Insert Line Break" onClick={() => run(insertLineBreak)} />
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    worksheet: (
+      <>
         <DropdownButton {...dropdown} name="worksheet" title="Insert Worksheet Element">
           <Grid3x3 size={16} strokeWidth={2.5} />
         </DropdownButton>
+      </>
+    ),
+  };
+  // Where only a part of the row is visible, the most used buttons come first.
+  const order: (keyof typeof groups)[] = isNarrow
+    ? ['history', 'inline', 'heading', 'list', 'insert', 'paragraph', 'font', 'color', 'align', 'page', 'worksheet']
+    : ['history', 'paragraph', 'font', 'inline', 'color', 'align', 'list', 'heading', 'insert', 'page', 'worksheet'];
+
+  return (
+    <>
+      <div className="relative z-30 bg-white border-b border-gray-200 shadow-sm">
+        <div
+          ref={row}
+          role="group"
+          aria-label="Formatting"
+          className="flex items-center gap-0.5 p-1.5 [&>*]:flex-shrink-0 flex-nowrap overflow-x-auto overscroll-contain lg:flex-wrap lg:overflow-visible"
+        >
+          {order.map((name, i) => (
+            <React.Fragment key={name}>
+              {i > 0 && <Separator />}
+              {groups[name]}
+            </React.Fragment>
+          ))}
+        </div>
+        {more.left && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-white to-transparent" />}
+        {more.right && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent" />}
       </div>
 
       {openMenu?.name === 'paragraph' && (
@@ -367,11 +431,11 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
 
       {openMenu?.name === 'worksheet' && (
         <Menu {...menuProps} label="Worksheet elements">
-          <div role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wide border-b border-gray-100">
+          <div role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-100">
             Worksheet Elements
           </div>
           {WORKSHEET_OPTIONS.map(({ type, label, icon: Icon }) => (
-            <MenuItem key={type} icon={<Icon size={13} className="flex-shrink-0 text-gray-400" />}
+            <MenuItem key={type} icon={<Icon size={13} className="flex-shrink-0 text-gray-500" />}
               onClick={() => run((s) => insertBlock(s, `:::${type}[5]:::`))}>
               {label}
             </MenuItem>

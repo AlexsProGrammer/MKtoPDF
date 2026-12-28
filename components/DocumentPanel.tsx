@@ -68,7 +68,7 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
         <button onClick={props.onOpenExample} className={action}><BookOpen size={16} /> Open example</button>
       </div>
       <label className="mx-3 my-2 flex items-center gap-2 px-2 py-1 border border-gray-200 rounded focus-within:border-blue-400">
-        <Search size={14} className="text-gray-400" />
+        <Search size={14} className="text-gray-500" />
         <input
           type="search"
           aria-label="Search documents"
@@ -94,7 +94,12 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
                 onFocus={(e) => e.target.select()}
                 onChange={(e) => setRenaming({ id: doc.id, title: e.target.value })}
                 onBlur={() => finishRename(true)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && finishRename(e.key === 'Enter')}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                  // The list is a window on small screens, which would close on Escape.
+                  e.preventDefault();
+                  finishRename(e.key === 'Enter');
+                }}
                 className="flex-1 min-w-0 m-1 px-2 py-1 text-sm border border-blue-400 rounded focus:outline-none"
               />
             ) : (
@@ -104,12 +109,12 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
                 className="flex-1 min-w-0 text-left px-2 py-1.5"
               >
                 <span className="block truncate text-sm font-medium text-gray-800">{doc.title}</span>
-                <span className="block text-xs text-gray-500">{changedAt(doc.updatedAt)}</span>
+                <span className="block text-xs text-gray-600">{changedAt(doc.updatedAt)}</span>
               </button>
             )}
             <button
               onClick={(e) => setMenu({ id: doc.id, button: e.currentTarget })}
-              className="p-1.5 mr-1 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+              className="p-1.5 mr-1 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100"
               aria-label={`Actions for ${doc.title}`}
               aria-haspopup="menu"
               title="Actions"

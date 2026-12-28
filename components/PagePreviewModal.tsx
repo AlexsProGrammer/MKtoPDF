@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, FileText, Printer } from 'lucide-react';
 import { brokenDiagramsTitle, createRenderTarget, isIncomplete, paginate, StaleRenderError, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
 import { buildFrameDocument } from '../lib/print/frameDocument';
 import type { Orientation } from '../lib/print/geometry';
 import type { StyleSettings } from '../lib/styleSettings';
+import { ScaledPages } from './ScaledPages';
+import { Dialog } from './ui/Dialog';
 
 interface PagePreviewModalProps {
   isOpen: boolean;
@@ -25,6 +27,7 @@ interface Rendered {
   request: object;
   /** Missing after a failed render. */
   frame?: string;
+  orientation: Orientation;
   pageCount: number;
   incomplete: boolean;
   missingImages: string[];
@@ -45,6 +48,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
   docTitle,
   onPageCount,
 }) => {
+  const titleId = useId();
   const latestRequest = useRef<object | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [retryCount, setRetryCount] = useState(0);
@@ -79,7 +83,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         if (isStale()) return;
         onPageCount?.(result.pageCount, htmlContent, styleSettings);
         setRendered({
-          request, frame, pageCount: result.pageCount,
+          request, frame, orientation, pageCount: result.pageCount,
           incomplete: isIncomplete(result.report), missingImages: result.missingImages,
           tinyDiagrams: result.tinyDiagrams,
           brokenDiagrams: result.brokenDiagrams,
@@ -87,7 +91,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
       } catch (error) {
         if (error instanceof StaleRenderError || isStale()) return;
         console.error('Preview error:', error);
-        setRendered({ request, pageCount: 0, incomplete: false, missingImages: [], tinyDiagrams: false, brokenDiagrams: 0 });
+        setRendered({ request, orientation, pageCount: 0, incomplete: false, missingImages: [], tinyDiagrams: false, brokenDiagrams: 0 });
       } finally {
         target.remove();
       }
@@ -109,32 +113,28 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
   const missing = isRendering ? [] : rendered!.missingImages;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Page Preview" className="fixed inset-0 z-[100] flex items-center justify-center" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div
-        className="relative bg-gray-100 rounded-2xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col overflow-hidden border border-gray-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog labelledBy={titleId} onClose={onClose} allowsExport className="z-[100] items-center justify-center backdrop-blur-sm">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-gray-100 pb-[env(safe-area-inset-bottom)] md:h-[95dvh] md:max-w-6xl md:rounded-2xl md:border md:border-gray-200 md:shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white shadow-sm z-10">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md">
+        <div className="flex items-center justify-between gap-2 px-3 py-3 md:px-6 md:py-4 border-b border-gray-200 bg-white shadow-sm z-10">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="hidden md:flex w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 items-center justify-center shadow-md">
               <FileText size={20} className="text-white" />
             </div>
-            <div>
-              <h2 className="text-xl font-bold text-gray-900">Print Preview</h2>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-xs font-medium px-2 py-0.5 bg-gray-100 rounded text-gray-600">A4</span>
+            <div className="min-w-0">
+              <h2 id={titleId} className="truncate text-base md:text-xl font-bold text-gray-900">Page Preview</h2>
+              <div className="flex items-center gap-2 mt-0.5 whitespace-nowrap overflow-hidden">
+                <span className="hidden md:inline text-xs font-medium px-2 py-0.5 bg-gray-100 rounded text-gray-600">A4</span>
                 {!!rendered?.pageCount && (
                   <span className="text-xs text-gray-500">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}</span>
                 )}
-                <span className="text-xs text-gray-400">•</span>
-                <span className="text-xs text-gray-500">{status}</span>
+                <span aria-hidden="true" className="text-xs text-gray-500">•</span>
+                <span role="status" className="truncate text-xs text-gray-500">{status}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-shrink-0 items-center gap-1 md:gap-3">
             {/* Orientation Toggle */}
             <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
               {(['portrait', 'landscape'] as const).map((value) => (
@@ -142,19 +142,20 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
                   key={value}
                   onClick={() => onOrientationChange(value)}
                   aria-pressed={orientation === value}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all capitalize ${orientation === value ? 'bg-white shadow text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                  className={`px-2 md:px-3 py-1.5 text-xs font-medium rounded-md transition-all capitalize ${orientation === value ? 'bg-white shadow text-blue-600' : 'text-gray-600 hover:text-gray-900'}`}
                 >
                   {value}
                 </button>
               ))}
             </div>
 
-            <div className="h-8 w-px bg-gray-200 mx-2"></div>
+            <div className="hidden md:block h-8 w-px bg-gray-200 mx-2"></div>
 
             <button
               onClick={onClose}
-              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
               title="Close Preview"
+              aria-label="Close Preview"
             >
               <X size={20} />
             </button>
@@ -193,15 +194,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
         {/* Content Area */}
         <div className="flex-1 relative min-h-0 bg-gray-200/50">
-          {rendered?.frame && (
-            <iframe
-              title="Print preview pages"
-              // No scripts: the frame only shows the pages.
-              sandbox="allow-same-origin"
-              srcDoc={rendered.frame}
-              className={`w-full h-full border-0 transition-opacity ${isRendering ? 'opacity-40' : ''}`}
-            />
-          )}
+          {rendered?.frame && <ScaledPages html={rendered.frame} orientation={rendered.orientation} dimmed={isRendering} />}
           {isRendering && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="flex flex-col items-center gap-4 rounded-xl bg-white/90 px-6 py-4 shadow">
@@ -213,8 +206,8 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-200 bg-white flex justify-between items-center z-10">
-          <span className="text-xs text-gray-400 flex items-center gap-1.5">
+        <div className="px-3 py-3 md:px-6 md:py-4 border-t border-gray-200 bg-white flex justify-end md:justify-between items-center z-10">
+          <span className="hidden md:flex text-xs text-gray-500 items-center gap-1.5">
             <div className="w-1.5 h-1.5 rounded-full bg-green-500"></div>
             Powered by Paged.js
           </span>
@@ -236,6 +229,6 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

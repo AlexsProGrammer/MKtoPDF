@@ -48,7 +48,7 @@ export const DocumentTitle: React.FC<{ title: string; onRename: (title: string) 
       title="Click to rename"
     >
       <span className="text-sm font-medium text-gray-700 truncate">{title}</span>
-      <Edit2 size={12} className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+      <Edit2 size={12} className="text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
     </button>
   );
 };

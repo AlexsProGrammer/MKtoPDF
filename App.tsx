@@ -17,7 +17,10 @@ import { useMarkdownPreview } from './hooks/useMarkdownPreview';
 import { SaveStatus } from './components/SaveStatus';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { ViewMode } from './types';
-import { HelpCircle, Keyboard, Printer, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, FolderOpen, Download } from 'lucide-react';
+import { HelpCircle, Keyboard, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, FolderOpen, Download } from 'lucide-react';
+import { Header, type HeaderAction } from './components/Header';
+import { Dialog } from './components/ui/Dialog';
+import { matches, PHONE, useMediaQuery } from './hooks/useMediaQuery';
 import clsx from 'clsx';
 import { toast } from 'sonner';
 import { buildInternalImageUrl, extractMkimgIds, imageAltText, SUPPORTED_IMAGE_MIME_TYPES } from './lib/sessionImages';
@@ -47,10 +50,16 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
   const documentTitle = active.title;
   // A new key gives a new editor, so that undo never crosses documents.
   const editorKey = `${documents.activeId}:${documents.revision}`;
-  const [viewMode, setViewMode] = useLocalStorage<ViewMode>('MD_VIEW_MODE', 'split');
+  const [savedView, setSavedView] = useLocalStorage<ViewMode>('MD_VIEW_MODE', 'split');
+  // A phone has no room for two panes. The saved split view stays, for when the window is wider.
+  const isPhone = useMediaQuery(PHONE);
+  const [phonePane, setPhonePane] = useState<ViewMode>('editor');
+  const onePaneOfSplit = isPhone && savedView === 'split';
+  const viewMode = onePaneOfSplit ? phonePane : savedView;
+  const setViewMode = onePaneOfSplit ? setPhonePane : setSavedView;
   const { styleSettings, setStyleSettings, saveFailed: settingsFailed, fonts, fontRecords, uploadFont, addFonts, removeFont } = useStyleSettings();
   const [isSyncScrollEnabled, setIsSyncScrollEnabled] = useLocalStorage<boolean>('MD_SYNC_SCROLL', true);
-  const [wordWrap, setWordWrap] = useLocalStorage<boolean>('MD_WORD_WRAP', false);
+  const [wordWrap, setWordWrap] = useLocalStorage<boolean>('MD_WORD_WRAP', matches(PHONE));
   const [showPageBreakLines, setShowPageBreakLines] = useState(false);
 
   // Inject worksheet CSS custom properties for the live preview
@@ -182,6 +191,14 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
     workspace, images: imageRecords, addImages, fonts: fontRecords, addFonts,
     settings: styleSettings, setSettings: setStyleSettings,
   });
+  // On a phone the list covers the page, so it starts closed and closes after a choice.
+  const [isPhoneListOpen, setIsPhoneListOpen] = useState(false);
+  const isListOpen = isPhone ? isPhoneListOpen : isDocumentListOpen;
+  const setListOpen = isPhone ? setIsPhoneListOpen : setIsDocumentListOpen;
+  const thenCloseList = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
+    action(...args);
+    setIsPhoneListOpen(false);
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const openFileDialog = () => fileInputRef.current?.click();
 
@@ -224,7 +241,8 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
       changes: { from: selection.from, to: selection.to, insert },
       selection: { anchor: selection.from + 2, head: selection.from + 2 + imageAltText(inserted[0].name).length },
     }));
-    editorView.focus();
+    // Not out of the image window, which stays open.
+    if (!isModalOpen()) editorView.focus();
   }, [editorView]);
 
   const handleUploadFiles = useCallback(
@@ -288,15 +306,57 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
       // The browser would print or save the app itself.
       e.preventDefault();
       // Page Preview is the one window from which exporting makes sense.
-      const blocked = isModalOpen() && !(key === 'p' && document.querySelector('[aria-label="Page Preview"][aria-modal]'));
+      const blocked = isModalOpen() && !(key === 'p' && document.querySelector('[data-allows-export]'));
       if (!e.repeat && !blocked) shortcuts.current[key]();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 
+  const actions: HeaderAction[] = [
+    { label: 'Documents', icon: PanelLeft, onClick: () => setListOpen(!isListOpen), pressed: isListOpen, main: true, start: true },
+    ...(viewMode === 'split' ? [{
+      label: 'Sync scroll',
+      title: isSyncScrollEnabled ? 'Sync Scroll On' : 'Sync Scroll Off',
+      icon: isSyncScrollEnabled ? LinkIcon : Unlink,
+      onClick: () => setIsSyncScrollEnabled(!isSyncScrollEnabled),
+      pressed: isSyncScrollEnabled,
+    }] : []),
+    {
+      label: 'Page break lines',
+      title: showPageBreakLines ? 'Hide Page Break Lines' : 'Show Page Break Lines',
+      icon: Ruler,
+      onClick: () => setShowPageBreakLines(!showPageBreakLines),
+      pressed: showPageBreakLines,
+    },
+    { label: 'Page Preview', icon: FileText, onClick: () => setIsPagePreviewOpen(true), onPointerEnter: preloadPrint, main: true },
+    { label: 'Style Settings', icon: Palette, onClick: () => setIsStylesOpen(true), main: true },
+    { label: 'Open file', title: tooltip('Open file', 'open'), icon: FolderOpen, onClick: openFileDialog },
+    { label: 'Save file', title: tooltip('Save file', 'save'), icon: Download, onClick: () => void save(documents.activeId) },
+    { label: 'Keyboard shortcuts', icon: Keyboard, onClick: () => setIsShortcutsOpen(true) },
+    { label: 'Print help', icon: HelpCircle, onClick: () => setIsPrintHelpOpen(true) },
+  ];
+
+  const documentPanel = (
+    <DocumentPanel
+      documents={documents.docs}
+      activeId={documents.activeId}
+      onOpen={thenCloseList(documents.open)}
+      onCreate={thenCloseList(() => documents.create())}
+      onOpenExample={thenCloseList(() => documents.create({ title: 'Example', content: EXAMPLE_DOCUMENT }))}
+      onOpenFile={thenCloseList(openFileDialog)}
+      onRename={documents.rename}
+      onDuplicate={documents.duplicate}
+      onDownload={save}
+      onDelete={documents.remove}
+      onDownloadAll={downloadAll}
+      onRestoreBackup={restoreBackup}
+      onClose={() => setListOpen(false)}
+    />
+  );
+
   return (
-      <div className="h-screen w-screen flex flex-col bg-gray-50 text-gray-900 font-sans overflow-hidden">
+      <div className="h-dvh w-full flex flex-col bg-gray-50 text-gray-900 font-sans overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <Toaster position="bottom-right" richColors />
         
         {/* Modals */}
@@ -377,52 +437,16 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
         {isPrintHelpOpen && <PrintHelpDialog onClose={() => setIsPrintHelpOpen(false)} />}
         {isShortcutsOpen && <ShortcutsDialog onClose={() => setIsShortcutsOpen(false)} />}
 
-        {/* Header */}
-        <header className="h-14 bg-white border-b border-gray-200 flex items-center px-4 justify-between shadow-sm z-10 flex-shrink-0">
-          <div className="flex items-center gap-2 max-w-[40%]">
-            <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 flex-shrink-0">
-              MKtoPDF
-            </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 flex-shrink-0">v0.9.1</span>
-            
-            <div className="h-6 w-px bg-gray-300 mx-2 flex-shrink-0"></div>
-            
-            <button
-              onClick={() => setIsDocumentListOpen(!isDocumentListOpen)}
-              className={clsx(
-                "p-1.5 rounded transition-colors flex-shrink-0",
-                isDocumentListOpen ? "text-blue-600 bg-blue-50" : "text-gray-500 hover:text-indigo-600 hover:bg-indigo-50"
-              )}
-              title="Documents"
-              aria-pressed={isDocumentListOpen}
-            >
-              <PanelLeft size={16} />
-            </button>
+        <Header
+          actions={actions}
+          title={
             <DocumentTitle
               key={documents.activeId}
               title={documentTitle}
               onRename={(title) => documents.rename(documents.activeId, title)}
             />
-          </div>
-
-          <div className="flex bg-gray-100 p-1 rounded-lg">
-            {(['editor', 'split', 'preview'] as ViewMode[]).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => setViewMode(mode)}
-                className={clsx(
-                  "px-3 py-1 text-sm rounded-md transition-all capitalize",
-                  viewMode === mode
-                    ? "bg-white shadow-sm text-blue-600 font-medium"
-                    : "text-gray-500 hover:text-gray-700"
-                )}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-3 justify-end">
+          }
+          status={
             <SaveStatus
               saveFailed={documents.saveFailed || settingsFailed}
               persistent={documents.persistent}
@@ -431,123 +455,21 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
               markdown={markdownInput}
               title={documentTitle}
             />
-
-            <div className="h-4 w-px bg-gray-300 mx-1"></div>
-
-            {/* Sync Scroll Button (Only visible in Split mode) */}
-            {viewMode === 'split' && (
-               <button
-                 onClick={() => setIsSyncScrollEnabled(!isSyncScrollEnabled)}
-                 className={clsx(
-                   "p-1.5 rounded transition-colors",
-                   isSyncScrollEnabled 
-                     ? "text-blue-600 bg-blue-50" 
-                     : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                 )}
-                 title={isSyncScrollEnabled ? "Sync Scroll On" : "Sync Scroll Off"}
-               >
-                 {isSyncScrollEnabled ? <LinkIcon size={16} /> : <Unlink size={16} />}
-               </button>
-            )}
-
-            <button
-              onClick={() => setShowPageBreakLines(!showPageBreakLines)}
-              className={clsx(
-                "p-1.5 rounded transition-colors",
-                showPageBreakLines
-                  ? "text-indigo-600 bg-indigo-50"
-                  : "text-gray-500 hover:text-indigo-600 hover:bg-indigo-50"
-              )}
-              title={showPageBreakLines ? "Hide Page Break Lines" : "Show Page Break Lines"}
-            >
-              <Ruler size={16} />
-            </button>
-
-            <button
-              onClick={() => setIsPagePreviewOpen(true)}
-              onPointerEnter={preloadPrint}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title="Page Preview"
-            >
-              <FileText size={16} />
-            </button>
-
-            <button
-              onClick={() => setIsStylesOpen(true)}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title="Style Settings"
-            >
-              <Palette size={16} />
-            </button>
-
-            <button
-              onClick={openFileDialog}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title={tooltip('Open file', 'open')}
-            >
-              <FolderOpen size={16} />
-            </button>
-
-            <button
-              onClick={() => void save(documents.activeId)}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title={tooltip('Save file', 'save')}
-            >
-              <Download size={16} />
-            </button>
-
-            <button
-              onClick={() => setIsShortcutsOpen(true)}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title="Keyboard shortcuts"
-            >
-              <Keyboard size={16} />
-            </button>
-
-            <button
-              onClick={() => setIsPrintHelpOpen(true)}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title="Print help"
-            >
-              <HelpCircle size={16} />
-            </button>
-
-            <button
-              onClick={handleExport}
-              onPointerEnter={preloadPrint}
-              disabled={isExporting}
-              className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-2"
-            >
-              {isExporting ? (
-                <span className="animate-spin text-white">⟳</span>
-              ) : (
-                <Printer size={16} />
-              )}
-              <span>Export</span>
-            </button>
-          </div>
-        </header>
+          }
+          view={viewMode}
+          onViewChange={setViewMode}
+          onExport={handleExport}
+          isExporting={isExporting}
+        />
 
         {/* Main Content Area */}
         <main className="flex-1 flex overflow-hidden relative">
 
-          {isDocumentListOpen && (
-            <DocumentPanel
-              documents={documents.docs}
-              activeId={documents.activeId}
-              onOpen={documents.open}
-              onCreate={() => documents.create()}
-              onOpenExample={() => documents.create({ title: 'Example', content: EXAMPLE_DOCUMENT })}
-              onOpenFile={openFileDialog}
-              onRename={documents.rename}
-              onDuplicate={documents.duplicate}
-              onDownload={save}
-              onDelete={documents.remove}
-              onDownloadAll={downloadAll}
-              onRestoreBackup={restoreBackup}
-              onClose={() => setIsDocumentListOpen(false)}
-            />
-          )}
+          {isListOpen && (isPhone ? (
+            <Dialog label="Documents" onClose={() => setListOpen(false)} className="z-40">
+              {documentPanel}
+            </Dialog>
+          ) : documentPanel)}
 
           {/* Editor Pane Container */}
           <div className={clsx(
@@ -583,7 +505,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
           </div>
 
           {/* Preview Pane Container */}
-          <div className={clsx(
+          <section aria-label="Preview" className={clsx(
             "h-full bg-gray-50 transition-all duration-300 ease-in-out",
             viewMode === 'editor' ? "hidden" : "block",
             viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
@@ -599,7 +521,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
                 orientation={orientation}
                 imageSources={imageSources}
             />
-          </div>
+          </section>
 
         </main>
       </div>

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
+import { Dialog } from './ui/Dialog';
+import { Tabs, tabIds } from './ui/Tabs';
 import { X, RotateCcw, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
 import { StyleSettings, DEFAULT_STYLE_SETTINGS, CALLOUT_TYPES, CustomFont } from '../lib/styleSettings';
 import clsx from 'clsx';
@@ -35,13 +37,15 @@ const ColorInput: React.FC<{
     useEffect(() => setText(value), [value]);
     const isValid = (color: string) => color === '' || CSS.supports('color', color);
     const invalid = !isValid(text);
+    const id = useId();
 
     return (
         <div className="flex items-center justify-between gap-3">
-            <label className="text-sm text-gray-600 font-medium">{label}</label>
+            <label htmlFor={id} className="text-sm text-gray-600 font-medium">{label}</label>
             <div className="flex items-center gap-2">
                 <input
                     type="color"
+                    aria-label={`${label}, picker`}
                     value={value || '#000000'}
                     onChange={(e) => onChange(e.target.value)}
                     className="w-8 h-8 rounded-lg border border-gray-200 cursor-pointer"
@@ -51,7 +55,8 @@ const ColorInput: React.FC<{
                     type="text"
                     value={text}
                     placeholder={placeholder || ''}
-                    aria-label={label}
+                    id={id}
+                    aria-label={`${label}, code`}
                     aria-invalid={invalid}
                     onChange={(e) => {
                         setText(e.target.value);
@@ -72,15 +77,18 @@ const SliderInput: React.FC<{
     step: number;
     unit?: string;
     onChange: (v: number) => void;
-}> = ({ label, value, min, max, step, unit = '', onChange }) => (
+}> = ({ label, value, min, max, step, unit = '', onChange }) => {
+    const id = useId();
+    return (
     <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-            <label className="text-sm text-gray-600 font-medium">{label}</label>
-            <span className="text-xs font-mono text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+            <label htmlFor={id} className="text-sm text-gray-600 font-medium">{label}</label>
+            <span className="text-xs font-mono text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
                 {value}{unit}
             </span>
         </div>
         <input
+            id={id}
             type="range"
             min={min}
             max={max}
@@ -90,17 +98,21 @@ const SliderInput: React.FC<{
             className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
         />
     </div>
-);
+    );
+};
 
 const TextInput: React.FC<{
     label: string;
     value: string;
     onChange: (v: string) => void;
     placeholder?: string;
-}> = ({ label, value, onChange, placeholder }) => (
+    /** Name for screen readers, where the label alone does not say enough. */
+    name: string;
+}> = ({ label, name, value, onChange, placeholder }) => (
     <div className="space-y-1.5">
         <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">{label}</label>
         <input
+            aria-label={name}
             type="text"
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -126,10 +138,12 @@ const FontDropdown: React.FC<{
     customFonts: CustomFont[];
     onChange: (v: string) => void;
 }> = ({ label, value, customFonts, onChange }) => {
+    const id = useId();
     return (
         <div className="space-y-1.5">
-            <label className="text-sm text-gray-600 font-medium">{label}</label>
+            <label htmlFor={id} className="text-sm text-gray-600 font-medium">{label}</label>
             <select
+                id={id}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -236,6 +250,7 @@ const ResetConfirmModal: React.FC<{
     onClose: () => void;
     onConfirm: (sections: Set<ResetSectionId>) => void;
 }> = ({ isOpen, onClose, onConfirm }) => {
+    const titleId = useId();
     const [checked, setChecked] = useState<Set<ResetSectionId>>(
         () => new Set(RESET_SECTIONS.map((s) => s.id))
     );
@@ -256,12 +271,8 @@ const ResetConfirmModal: React.FC<{
         });
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center" onClick={onClose}>
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-            <div
-                className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm border border-gray-200 overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <Dialog labelledBy={titleId} onClose={onClose} className="z-[60] items-center justify-center p-4 backdrop-blur-sm">
+            <div className="flex max-h-full w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
                 {/* Header */}
                 <div className="px-6 pt-5 pb-3">
                     <div className="flex items-center gap-3">
@@ -269,7 +280,7 @@ const ResetConfirmModal: React.FC<{
                             <RotateCcw size={17} className="text-red-600" />
                         </div>
                         <div>
-                            <h3 className="text-base font-bold text-gray-900">Reset Settings</h3>
+                            <h2 id={titleId} className="text-base font-bold text-gray-900">Reset Settings</h2>
                             <p className="text-xs text-gray-500">Choose which settings to reset to defaults.</p>
                         </div>
                     </div>
@@ -295,7 +306,7 @@ const ResetConfirmModal: React.FC<{
                 </div>
 
                 {/* Section checkboxes */}
-                <div className="px-6 py-3 space-y-3">
+                <div className="min-h-0 overflow-y-auto overscroll-contain px-6 py-3 space-y-3">
                     {RESET_SECTIONS.map((section) => (
                         <label key={section.id} className="flex items-start gap-2.5 cursor-pointer select-none">
                             <input
@@ -306,7 +317,7 @@ const ResetConfirmModal: React.FC<{
                             />
                             <div>
                                 <p className="text-sm font-medium text-gray-800">{section.label}</p>
-                                <p className="text-xs text-gray-400">{section.desc}</p>
+                                <p className="text-xs text-gray-500">{section.desc}</p>
                             </div>
                         </label>
                     ))}
@@ -315,6 +326,7 @@ const ResetConfirmModal: React.FC<{
                 {/* Actions */}
                 <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-2">
                     <button
+                        data-autofocus
                         onClick={onClose}
                         className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
                     >
@@ -329,7 +341,7 @@ const ResetConfirmModal: React.FC<{
                     </button>
                 </div>
             </div>
-        </div>
+        </Dialog>
     );
 };
 
@@ -341,6 +353,8 @@ export const StylesModal: React.FC<StylesModalProps> = ({
     onUploadFont,
     onRemoveFont,
 }) => {
+    const titleId = useId();
+    const tabsId = useId();
     const [activeTab, setActiveTab] = useState<TabId>('typography');
     const [localSettings, setLocalSettings] = useState<StyleSettings>(settings);
 
@@ -391,12 +405,8 @@ export const StylesModal: React.FC<StylesModalProps> = ({
 
     return (
         <>
-        <div role="dialog" aria-modal="true" aria-label="Style Settings" className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
-            <div
-                className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden border border-gray-200"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <Dialog labelledBy={titleId} onClose={onClose} className="z-50 items-center justify-center p-2 md:p-4 bg-black/40 backdrop-blur-sm">
+            <div className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl md:max-h-[85vh]">
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-purple-50">
                     <div className="flex items-center gap-3">
@@ -404,7 +414,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                             <Palette size={18} className="text-white" />
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-gray-900">Style Settings</h2>
+                            <h2 id={titleId} className="text-lg font-bold text-gray-900">Style Settings</h2>
                             <p className="text-xs text-gray-500">Customize your preview appearance</p>
                         </div>
                     </div>
@@ -419,7 +429,9 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                         </button>
                         <button
                             onClick={onClose}
-                            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                            aria-label="Close"
+                            title="Close"
+                            className="p-1.5 text-gray-500 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                         >
                             <X size={18} />
                         </button>
@@ -427,26 +439,29 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                 </div>
 
                 {/* Tabs */}
-                <div className="flex border-b border-gray-100 px-6 gap-1 bg-gray-50/50 overflow-x-auto overflow-y-hidden no-scrollbar">
-                    {TABS.map((tab) => (
-                        <button
-                            key={tab.id}
-                            onClick={() => setActiveTab(tab.id)}
-                            className={clsx(
-                                'flex items-center gap-2 px-4 py-3 text-sm font-medium transition-all border-b-2 -mb-px whitespace-nowrap',
-                                activeTab === tab.id
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                            )}
-                        >
-                            <tab.icon size={15} />
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
+                <Tabs
+                    label="Settings"
+                    idBase={tabsId}
+                    tabs={TABS.map((tab) => ({ id: tab.id, content: <><tab.icon size={15} />{tab.label}</> }))}
+                    selected={activeTab}
+                    onSelect={setActiveTab}
+                    className="flex flex-shrink-0 border-b border-gray-100 px-2 md:px-6 gap-1 bg-gray-50/50 overflow-x-auto overflow-y-hidden no-scrollbar"
+                    tabClassName={(selected) => clsx(
+                        'flex items-center gap-2 px-4 py-3 text-sm font-medium transition-all border-b-2 -mb-px whitespace-nowrap',
+                        selected
+                            ? 'border-indigo-500 text-indigo-600'
+                            : 'border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300',
+                    )}
+                />
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+                <div
+                    role="tabpanel"
+                    id={tabIds(tabsId, activeTab).panel}
+                    aria-labelledby={tabIds(tabsId, activeTab).tab}
+                    tabIndex={0}
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-6 py-5 space-y-5"
+                >
                     {activeTab === 'typography' && (
                         <>
                             <FontDropdown
@@ -495,8 +510,9 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                                 <button
                                                     type="button"
                                                     onClick={() => handleRemoveFont(f.name)}
-                                                    className="ml-2 flex-shrink-0 text-gray-400 hover:text-red-500 transition-colors"
+                                                    className="ml-2 flex-shrink-0 text-gray-500 hover:text-red-500 transition-colors"
                                                     title={`Remove ${f.name}`}
+                                                    aria-label={`Remove ${f.name}`}
                                                 >
                                                     <Trash2 size={12} />
                                                 </button>
@@ -504,7 +520,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="text-xs text-gray-400 text-center py-2">No custom fonts uploaded yet</p>
+                                    <p className="text-xs text-gray-500 text-center py-2">No custom fonts uploaded yet</p>
                                 )}
                             </div>
                             <SliderInput
@@ -677,7 +693,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                             <div>
                                                 <span className="text-sm font-semibold capitalize text-gray-800">{type}</span>
                                                 {def.aliases.length > 0 && (
-                                                    <span className="text-xs text-gray-400 ml-2">
+                                                    <span className="text-xs text-gray-500 ml-2">
                                                         ({def.aliases.join(', ')})
                                                     </span>
                                                 )}
@@ -687,6 +703,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                             <input
                                                 type="color"
                                                 value={currentColor}
+                                                aria-label={`${type} color, picker`}
                                                 onChange={(e) => updateCalloutColor(type, e.target.value)}
                                                 className="w-7 h-7 rounded-lg border border-gray-200 cursor-pointer"
                                                 style={{ padding: 0 }}
@@ -694,7 +711,8 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                             {customColor && (
                                                 <button
                                                     onClick={() => resetCalloutColor(type)}
-                                                    className="text-xs text-gray-400 hover:text-gray-600 px-1.5 py-0.5 rounded border border-gray-200 hover:bg-white transition-colors"
+                                                    aria-label={`Reset ${type} color`}
+                                                    className="text-xs text-gray-500 hover:text-gray-600 px-1.5 py-0.5 rounded border border-gray-200 hover:bg-white transition-colors"
                                                 >
                                                     ↺
                                                 </button>
@@ -709,12 +727,13 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                     {activeTab === 'layout' && (
                         <div className="space-y-5">
                             <div className="space-y-2">
-                                <label className="text-sm text-gray-600 font-medium">Page Orientation</label>
-                                <div className="grid grid-cols-2 gap-2">
+                                <span id={`${tabsId}-page-orientation`} className="text-sm text-gray-600 font-medium">Page Orientation</span>
+                                <div role="group" aria-labelledby={`${tabsId}-page-orientation`} className="grid grid-cols-2 gap-2">
                                     {(['portrait', 'landscape'] as const).map((o) => (
                                         <button
                                             key={o}
                                             onClick={() => update({ orientation: o })}
+                                            aria-pressed={localSettings.orientation === o}
                                             className={clsx(
                                                 'px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition-all capitalize',
                                                 localSettings.orientation === o
@@ -737,12 +756,13 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                 onChange={(v) => update({ maxContentWidth: v })}
                             />
                             <div className="space-y-2">
-                                <label className="text-sm text-gray-600 font-medium">Paragraph Alignment</label>
-                                <div className="grid grid-cols-2 gap-2">
+                                <span id={`${tabsId}-paragraph-alignment`} className="text-sm text-gray-600 font-medium">Paragraph Alignment</span>
+                                <div role="group" aria-labelledby={`${tabsId}-paragraph-alignment`} className="grid grid-cols-2 gap-2">
                                     {(['left', 'justify'] as const).map((a) => (
                                         <button
                                             key={a}
                                             onClick={() => update({ paragraphAlign: a })}
+                                                aria-pressed={localSettings.paragraphAlign === a}
                                             className={clsx(
                                                 'px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition-all capitalize',
                                                 localSettings.paragraphAlign === a
@@ -819,12 +839,13 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                 onChange={(v) => update({ worksheetGridSizeMm: v })}
                             />
                             <div className="space-y-2">
-                                <label className="text-sm text-gray-600 font-medium">Empty Space Border</label>
-                                <div className="grid grid-cols-3 gap-2">
+                                <span id={`${tabsId}-empty-space-border`} className="text-sm text-gray-600 font-medium">Empty Space Border</span>
+                                <div role="group" aria-labelledby={`${tabsId}-empty-space-border`} className="grid grid-cols-3 gap-2">
                                     {(['none', 'dashed', 'solid'] as const).map((style) => (
                                         <button
                                             key={style}
                                             onClick={() => update({ worksheetSpaceBorder: style })}
+                                            aria-pressed={localSettings.worksheetSpaceBorder === style}
                                             className={clsx(
                                                 'px-3 py-2 rounded-xl text-sm font-medium border-2 transition-all capitalize',
                                                 localSettings.worksheetSpaceBorder === style
@@ -900,18 +921,21 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                             <div className="grid grid-cols-3 gap-3">
                                 <TextInput
                                     label="Left"
+                                    name="Header left"
                                     value={localSettings.headerLeft}
                                     onChange={(v) => update({ headerLeft: v })}
                                     placeholder="Title"
                                 />
                                 <TextInput
                                     label="Center"
+                                    name="Header center"
                                     value={localSettings.headerCenter}
                                     onChange={(v) => update({ headerCenter: v })}
                                     placeholder=""
                                 />
                                 <TextInput
                                     label="Right"
+                                    name="Header right"
                                     value={localSettings.headerRight}
                                     onChange={(v) => update({ headerRight: v })}
                                     placeholder="{date}"
@@ -924,18 +948,21 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                             <div className="grid grid-cols-3 gap-3">
                                 <TextInput
                                     label="Left"
+                                    name="Footer left"
                                     value={localSettings.footerLeft}
                                     onChange={(v) => update({ footerLeft: v })}
                                     placeholder="Confidential"
                                 />
                                 <TextInput
                                     label="Center"
+                                    name="Footer center"
                                     value={localSettings.footerCenter}
                                     onChange={(v) => update({ footerCenter: v })}
                                     placeholder="Page {page} of {pages}"
                                 />
                                 <TextInput
                                     label="Right"
+                                    name="Footer right"
                                     value={localSettings.footerRight}
                                     onChange={(v) => update({ footerRight: v })}
                                     placeholder="{page}"
@@ -943,7 +970,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                             </div>
                         </div>
 
-                        <div className="pt-2 text-xs text-gray-400">
+                        <div className="pt-2 text-xs text-gray-500">
                             These settings apply to PDF export and Page Preview.
                         </div>
                       </div>
@@ -960,7 +987,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                     </button>
                 </div>
             </div>
-        </div>
+        </Dialog>
         <ResetConfirmModal
             isOpen={isResetModalOpen}
             onClose={() => setIsResetModalOpen(false)}

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Download, Save } from 'lucide-react';
+import { AlertTriangle, Download, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { downloadMarkdown } from '../lib/documents/download';
 
@@ -35,23 +35,29 @@ export const SaveStatus: React.FC<SaveStatusProps> = ({ saveFailed, isProcessing
 
   return (
     <div className="flex items-center gap-2 text-xs whitespace-nowrap">
-      {isProcessing && <span className="text-gray-400 animate-pulse">Updating preview...</span>}
-      {previewFailed && !isProcessing && (
-        <span className="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800">Preview not updated</span>
-      )}
+      {/* Not announced: it appears on every change. */}
+      {isProcessing && <span aria-hidden="true" className="hidden lg:inline text-gray-500 animate-pulse">Updating preview...</span>}
+      <span role="status">
+        {previewFailed && !isProcessing && (
+          <span className="flex items-center px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800" title="Preview not updated">
+            <AlertTriangle size={12} className="lg:hidden" />
+            <span className="sr-only lg:not-sr-only">Preview not updated</span>
+          </span>
+        )}
+      </span>
       {saveFailed ? (
-        <div role="alert" className="flex items-center gap-2 px-2 py-1 rounded bg-red-50 text-red-700 font-medium">
-          Not saved
+        <div role="alert" className="flex items-center gap-2 px-1 md:px-2 py-1 rounded bg-red-50 text-red-700 font-medium">
+          <span className="sr-only md:not-sr-only">Not saved</span>
           <button
             onClick={() => downloadMarkdown(markdown, title)}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 text-white hover:bg-red-700"
+            className="flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-red-600 text-white hover:bg-red-700"
           >
-            <Download size={12} /> Download .md
+            <Download size={12} /> <span className="sr-only md:not-sr-only">Download .md</span>
           </button>
         </div>
       ) : (
-        <span className="flex items-center gap-1 text-green-600">
-          <Save size={12} /> Saved
+        <span className="flex items-center gap-1 text-green-700" title="Saved">
+          <Save size={12} /> <span className="sr-only lg:not-sr-only">Saved</span>
         </span>
       )}
     </div>
