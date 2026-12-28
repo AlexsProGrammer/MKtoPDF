@@ -10,7 +10,7 @@ const same = (block: string) => block;
 function setup() {
   const container = document.createElement('div');
   const renderer = new BlockRenderer(container);
-  const build = vi.fn(async (_wrapper: HTMLElement) => true);
+  const build = vi.fn<(wrapper: HTMLElement) => Promise<boolean>>(async () => true);
   const update = (blocks: string[]) => renderer.update(blocks, same, build);
   return { container, renderer, build, update };
 }
