@@ -1,5 +1,6 @@
 /** Turns document HTML into finished pages. Used by Page Preview and by export. */
 import type { Previewer as PreviewerType } from 'pagedjs';
+import { fitDiagrams } from '../fitDiagrams';
 import { checkPagination, PaginationReport, registerTableHandlers, toPagedContent } from '../pagedDocument';
 import { findBrokenImages, findMissingImages, inlineImageSourcesForExport, replaceInternalImageSources } from '../sessionImages';
 import { hasCustomHeaderFooter } from '../headerFooter';
@@ -21,6 +22,8 @@ export interface PaginateResult {
   pageCount: number;
   report: PaginationReport;
   missingImages: string[];
+  /** True if a diagram had to be made so small that it is hard to read. */
+  tinyDiagrams: boolean;
   /** CSS created by Paged.js for these pages. */
   css: string;
   destroy(): void;
@@ -32,6 +35,11 @@ export class StaleRenderError extends Error {
     this.name = 'StaleRenderError';
   }
 }
+
+/** Below this scale the text in a diagram can hardly be read. */
+const TINY_SCALE = 0.5;
+/** Leaves room for the diagram's own spacing. */
+const DIAGRAM_SPACING_MM = 15;
 
 /** An invisible place to lay pages out. Paged.js has to measure them, so it is part of the page. */
 export function createRenderTarget(settings: StyleSettings, orientation: Orientation): HTMLDivElement {
@@ -117,8 +125,11 @@ async function render({ html, settings, orientation, title, images, target, isSt
   const content = document.createElement('div');
   content.innerHTML = html;
   let missingImages: string[] = [];
+  let tinyDiagrams = false;
+  const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
   try {
     await postProcessHtml(content, settings);
+    tinyDiagrams = fitDiagrams(content, geometry.contentWidthMm, geometry.contentHeightMm - DIAGRAM_SPACING_MM) < TINY_SCALE;
     missingImages = findMissingImages(content, images);
     replaceInternalImageSources(content, images);
     await inlineImageSourcesForExport(content, images);
@@ -166,11 +177,13 @@ async function render({ html, settings, orientation, title, images, target, isSt
     }
     const css = (done.polisher.inserted as HTMLStyleElement[]).map((style) => style.textContent ?? '').join('\n');
     finished = true;
-    return { pageCount, report, missingImages, css, destroy: () => destroyPreviewer(done) };
+    return { pageCount, report, missingImages, tinyDiagrams, css, destroy: () => destroyPreviewer(done) };
   } finally {
     URL.revokeObjectURL(stylesUrl);
     if (!finished && previewer) destroyPreviewer(previewer);
   }
 }
+
+export const TINY_DIAGRAM_MESSAGE = 'A diagram was made much smaller to fit the page. Try another direction or split it.';
 
 export const isIncomplete = (report: PaginationReport) => report.missing > 0 || report.clipped > 0;

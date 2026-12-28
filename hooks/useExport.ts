@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { createRenderTarget, isIncomplete, paginate, PaginateResult } from '../lib/print/paginate';
+import { createRenderTarget, isIncomplete, paginate, PaginateResult, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
 import { printPages } from '../lib/print/printPages';
 import type { Orientation } from '../lib/print/geometry';
 import type { StyleSettings } from '../lib/styleSettings';
@@ -47,7 +47,7 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
     try {
       target = createRenderTarget(settings, orientation);
       result = await paginate({ html, settings, orientation, title, images, target });
-      const { css, missingImages, report } = result;
+      const { css, missingImages, report, tinyDiagrams } = result;
       const pagesHtml = target.innerHTML;
       // The pages are copied, so nothing has to stay in the app while the user answers.
       result.destroy();
@@ -74,6 +74,7 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
       } else {
         toast.success("Print dialog opened. Choose 'Save as PDF'.");
       }
+      if (printed && tinyDiagrams) toast.warning(TINY_DIAGRAM_MESSAGE, { duration: 10000 });
     } catch (error) {
       console.error('Export error:', error);
       toast.error('Failed to export PDF');

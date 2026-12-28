@@ -311,6 +311,10 @@
 }
 :is(.prose-preview, .pagedjs_page_content) .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.5em 0; }
 
+/* In print, diagrams and images are never larger than a page. */
+.mermaid-diagram { break-inside: avoid; }
+.pagedjs_page_content img { max-height: calc(var(--md-export-content-height) - 4em); object-fit: contain; }
+
 /* Worksheets. Lines are borders, not backgrounds, which the print renderer does not tile reliably. */
 .md-ws-space, .md-ws-lines, .md-ws-grid { display: block; box-sizing: border-box; width: 100%; background: #fff; border: 1px solid var(--ws-border-color, #bbbbbb); }
 .md-ws-space { height: calc(var(--ws-rows, 1) * var(--ws-line-height, 7mm)); border-style: var(--ws-space-border-style, dashed); break-inside: avoid; }

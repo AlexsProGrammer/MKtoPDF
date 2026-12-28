@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, FileText, Printer } from 'lucide-react';
-import { createRenderTarget, isIncomplete, paginate, StaleRenderError } from '../lib/print/paginate';
+import { createRenderTarget, isIncomplete, paginate, StaleRenderError, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
 import { buildFrameDocument } from '../lib/print/frameDocument';
 import type { Orientation } from '../lib/print/geometry';
 import type { StyleSettings } from '../lib/styleSettings';
@@ -26,6 +26,7 @@ interface Rendered {
   pageCount: number;
   incomplete: boolean;
   missingImages: string[];
+  tinyDiagrams: boolean;
 }
 
 export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
@@ -74,11 +75,12 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         setRendered({
           request, frame, pageCount: result.pageCount,
           incomplete: isIncomplete(result.report), missingImages: result.missingImages,
+          tinyDiagrams: result.tinyDiagrams,
         });
       } catch (error) {
         if (error instanceof StaleRenderError || isStale()) return;
         console.error('Preview error:', error);
-        setRendered({ request, pageCount: 0, incomplete: false, missingImages: [] });
+        setRendered({ request, pageCount: 0, incomplete: false, missingImages: [], tinyDiagrams: false });
       } finally {
         target.remove();
       }
@@ -156,6 +158,11 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         {!isRendering && rendered!.incomplete && (
           <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
             Some content may not fit on the page. Please check the pages before exporting.
+          </div>
+        )}
+        {!isRendering && rendered!.tinyDiagrams && (
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+            {TINY_DIAGRAM_MESSAGE}
           </div>
         )}
         {missing.length > 0 && (
