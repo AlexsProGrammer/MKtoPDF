@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.9.3] - 2026-12-29
+
+Nothing is loaded from other websites without your permission, the app works offline, and a document looks the same on every device.
+
+**Page breaks can change** in existing documents if Inter was not installed on your device, because the app now brings its own.
+
+### Added
+- **Offline**: after one visit the app opens and exports without a connection. It can also be installed. A new version shows "Update available" and waits for you to reload
+- **Remote images**: images from other websites are not loaded until you choose "Load images" (remembered for that document) or "Always load". The **Remote images** button changes this, also to "Never load". This covers styles, videos, SVG and diagrams too: a diagram that would load something is not drawn until then
+- **Fonts**: Inter and Fira Code are part of the app. The other built-in fonts are marked "depends on device"
+- **Icon**: the app has one
+
+### Changed
+- **`<style>` elements** in documents are removed. They could load files and restyle the app itself. Use `style="..."` or the style settings
+- **Code colors** are part of the app and no longer come from a public file server
+- **Referrer**: websites are not told which page asks for an image
+- **Privacy information**: the README lists what is stored and what is loaded
+
+### For the server
+- Update the nginx settings from [docs/nginx-security.conf](docs/nginx-security.conf): the policy no longer allows the file server, and `sw.js` and `index.html` must not be cached
+
 ## [0.9.2] - 2026-12-28
 
 Every function can be reached on a phone, with the keyboard alone and with a screen reader.
