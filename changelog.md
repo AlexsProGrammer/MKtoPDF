@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.8.2] - 2026-12-28
+
+Page Preview and export now share one print process and one stylesheet.
+
+### Added
+- **Page Preview**: an "Export PDF" button, the number of pages, and a list of missing images
+- **Export**: a warning before printing when images are missing
+- **Export**: the print settings are explained until you choose "Do not show again"; the "?" button opens them again
+- **Shortcut**: `Ctrl+P` / `Cmd+P` starts the export
+
+### Changed
+- **Page Preview**: changing the orientation changes the saved setting, so export uses it. Old pages stay visible while new ones are made
+- **Export**: the message is now "Print dialog opened", because the app cannot know whether you saved the file
+- **Printing from the browser menu**: prints a hint to use the Export button, not the app
+
+### Fixed
+- **Page Preview**: changing a setting while it was rendering could show "Preview failed"
+- **Export**: the document was removed 3 seconds after the print dialog opened
+- **Task lists**: looked different in Page Preview and the PDF, and bold text or nested tasks were placed in columns
+- **Paragraph color**: the setting had no effect
+- **Header and footer**: quotes or braces in the text could break the styles of the document
+- **Fonts**: names with quotes or backslashes gave invalid styles
+- **Colors**: an incomplete or invalid color is marked and not applied
+
 ## [0.8.1] - 2026-12-27
 
 Maintenance release. The app works as before.
