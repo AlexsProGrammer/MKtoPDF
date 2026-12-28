@@ -810,7 +810,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                 onChange={(v) => update({ worksheetLineHeightMm: v })}
                             />
                             <SliderInput
-                                label="Grid Cell Size (Karo)"
+                                label="Grid Cell Size"
                                 value={localSettings.worksheetGridSizeMm}
                                 min={3}
                                 max={15}
@@ -840,12 +840,12 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                             <div className="border-t border-gray-100 pt-4 space-y-3">
                                 <h3 className="text-sm font-semibold text-gray-700">Colors</h3>
                                 <ColorInput
-                                    label="Line Color (Zeilen)"
+                                    label="Line Color"
                                     value={localSettings.worksheetLineColor}
                                     onChange={(v) => update({ worksheetLineColor: v })}
                                 />
                                 <ColorInput
-                                    label="Grid Color (Karo)"
+                                    label="Grid Color"
                                     value={localSettings.worksheetGridColor}
                                     onChange={(v) => update({ worksheetGridColor: v })}
                                 />

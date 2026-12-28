@@ -68,7 +68,7 @@ export interface StyleSettings {
     worksheetGridSizeMm: number;                            // grid cell size in mm
     worksheetSpaceBorder: 'none' | 'dashed' | 'solid';     // empty-space border style
     worksheetLineColor: string;                             // color for ruled lines
-    worksheetGridColor: string;                             // color for grid (Karo) lines
+    worksheetGridColor: string;                             // color for grid (graph paper) lines
     worksheetBorderColor: string;                           // color for outer border
 }
 
