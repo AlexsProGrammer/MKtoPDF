@@ -50,9 +50,12 @@ export function createRenderTarget(settings: StyleSettings, orientation: Orienta
   target.setAttribute('aria-hidden', 'true');
   target.setAttribute('data-render-target', '');
   Object.assign(target.style, {
+    // Not moved off screen: Paged.js takes anything to the right of the page as overflow, and
+    // elements without a box, such as the styles inside a diagram, are at position 0.
     position: 'fixed',
-    left: '-10000px',
+    left: '0',
     top: '0',
+    zIndex: '-1',
     width: `${geometry.contentWidthMm}mm`,
     minHeight: `${geometry.contentHeightMm}mm`,
     pointerEvents: 'none',
