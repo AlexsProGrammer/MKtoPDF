@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { cachedDiagram, rememberDiagram } from './diagramCache';
 import mermaid from 'mermaid';
 import { CALLOUT_TYPES, resolveCalloutType, StyleSettings, DEFAULT_STYLE_SETTINGS } from './styleSettings';
 import { preprocessMarkdown as preprocessMarkdownCore } from './markdownPreprocess';
@@ -280,9 +281,13 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
 
     const id = `mermaid-${Date.now()}-${mermaidIdCounter++}`;
     try {
-      // A diagram that cannot be drawn leaves an error graphic in the page, so it is checked first.
-      await mermaid.parse(source.trim());
-      const { svg } = await mermaid.render(id, source.trim());
+      let svg = cachedDiagram(source.trim(), id);
+      if (svg === undefined) {
+        // A diagram that cannot be drawn leaves an error graphic in the page, so it is checked first.
+        await mermaid.parse(source.trim());
+        svg = (await mermaid.render(id, source.trim())).svg;
+        rememberDiagram(source.trim(), id, svg);
+      }
       
       const wrapper = document.createElement('div');
       wrapper.className = 'mermaid-diagram';
