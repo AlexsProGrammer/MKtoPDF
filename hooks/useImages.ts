@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { listImages, removeImage, saveImage, type ImageRecord } from '../lib/storage/images';
 import { dropLegacyImage, readLegacyImages } from '../lib/storage/legacy';
+import { newId } from '../lib/newId';
 import { SessionImageAsset, validateImageFile } from '../lib/sessionImages';
 import { BlobStoreSource, isQuotaError, requestPersistentStorage, useBlobStore } from './useBlobStore';
 
@@ -12,7 +13,7 @@ const SOURCE: BlobStoreSource<ImageRecord> = {
   readLegacy: () => readLegacyImages().records,
 };
 
-const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 
 const toRecord = (id: string, file: File): ImageRecord =>
   ({ id, name: file.name, mimeType: file.type, size: file.size, createdAt: Date.now(), blob: file });
