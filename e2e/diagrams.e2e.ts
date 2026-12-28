@@ -41,3 +41,38 @@ test('a diagram that becomes tiny is reported', async ({ page }) => {
   await openPreview(page);
   await expect(page.getByRole('alert')).toContainText('A diagram was made much smaller');
 });
+
+const BROKEN = '```mermaid\ngraph TD\n  A -->\n```';
+const bodyChildren = (page: Page) => page.evaluate(() => document.body.childElementCount);
+
+test('typing next to a broken diagram leaves nothing behind', async ({ page }) => {
+  await open(page, `${BROKEN}\n\nEND`);
+  const note = page.locator('.prose-preview .diagram-error');
+  await expect(note).toContainText('Diagram error');
+  const before = await bodyChildren(page);
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  for (const key of ' xyz') {
+    await page.keyboard.type(key);
+    await page.waitForTimeout(700);
+  }
+  await expect(page.locator('.prose-preview')).toContainText('END xyz');
+  await expect(note).toHaveCount(1);
+  expect(await bodyChildren(page)).toBe(before);
+});
+
+test('a broken diagram is reported before printing', async ({ page }) => {
+  await open(page, `${BROKEN}\n\nEND`);
+  await openPreview(page);
+  await expect(page.getByRole('alert')).toContainText('1 diagram is broken');
+  await expect(page.frameLocator(PREVIEW).locator('.diagram-error')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: '1 diagram is broken' });
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click({ timeout: 40_000 });
+  await expect(page.locator('iframe[data-print-frame]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Export anyway' }).click({ timeout: 40_000 });
+  await expect(page.getByText(/Print dialog opened/)).toBeVisible({ timeout: 40_000 });
+});

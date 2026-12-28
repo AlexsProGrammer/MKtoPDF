@@ -278,8 +278,10 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
     const source = block.textContent || '';
     if (!source.trim()) continue;
 
+    const id = `mermaid-${Date.now()}-${mermaidIdCounter++}`;
     try {
-      const id = `mermaid-${Date.now()}-${mermaidIdCounter++}`;
+      // A diagram that cannot be drawn leaves an error graphic in the page, so it is checked first.
+      await mermaid.parse(source.trim());
       const { svg } = await mermaid.render(id, source.trim());
       
       const wrapper = document.createElement('div');
@@ -289,7 +291,13 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
       pre.replaceWith(wrapper);
     } catch (err) {
       console.warn('Mermaid render failed:', err);
-      // Leave the code block as-is on failure
+      // The code block stays, with the problem above it.
+      document.getElementById(`d${id}`)?.remove();
+      const note = document.createElement('div');
+      note.className = 'diagram-error';
+      // Always as text: the message can contain document text.
+      note.textContent = `Diagram error: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`;
+      pre.before(note);
     }
   }
 }

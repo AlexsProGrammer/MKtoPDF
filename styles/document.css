@@ -311,6 +311,9 @@
 }
 :is(.prose-preview, .pagedjs_page_content) .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.5em 0; }
 
+/* Shown in the live preview only. It is removed before printing. */
+.diagram-error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 0.4em 0.8em; font-size: 0.85em; margin-top: 1em; }
+
 /* In print, diagrams and images are never larger than a page. */
 .mermaid-diagram { break-inside: avoid; }
 .pagedjs_page_content img { max-height: calc(var(--md-export-content-height) - 4em); object-fit: contain; }

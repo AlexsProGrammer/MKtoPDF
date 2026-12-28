@@ -40,6 +40,21 @@ export const MissingImagesDialog: React.FC<{ names: string[]; onAnswer: (choice:
   </Dialog>
 );
 
+export const BrokenDiagramsDialog: React.FC<{ title: string; onAnswer: (proceed: boolean) => void }> = ({ title, onAnswer }) => (
+  <Dialog
+    title={title}
+    onCancel={() => onAnswer(false)}
+    actions={
+      <>
+        <button className={secondary} onClick={() => onAnswer(false)}>Cancel</button>
+        <button className={primary} autoFocus onClick={() => onAnswer(true)}>Export anyway</button>
+      </>
+    }
+  >
+    <p>The PDF will show the diagram text instead of a picture. The preview says what is wrong.</p>
+  </Dialog>
+);
+
 interface PrintHelpProps {
   /** Set when an export is waiting. Without it, the dialog only explains. */
   onContinue?: (dontShowAgain: boolean) => void;

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { createRenderTarget, isIncomplete, paginate, PaginateResult, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
+import { brokenDiagramsTitle, createRenderTarget, isIncomplete, paginate, PaginateResult, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
 import { printPages } from '../lib/print/printPages';
 import type { Orientation } from '../lib/print/geometry';
 import type { StyleSettings } from '../lib/styleSettings';
@@ -8,6 +8,7 @@ import type { StyleSettings } from '../lib/styleSettings';
 /** A question the export waits for. */
 export type ExportPrompt =
   | { type: 'missing-images'; names: string[]; answer: (choice: 'export' | 'open' | 'cancel') => void }
+  | { type: 'broken-diagrams'; title: string; answer: (proceed: boolean) => void }
   | { type: 'print-help'; answer: (proceed: boolean) => void };
 
 interface Options {
@@ -47,7 +48,7 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
     try {
       target = createRenderTarget(settings, orientation);
       result = await paginate({ html, settings, orientation, title, images, target });
-      const { css, missingImages, report, tinyDiagrams } = result;
+      const { css, missingImages, report, tinyDiagrams, brokenDiagrams } = result;
       const pagesHtml = target.innerHTML;
       // The pages are copied, so nothing has to stay in the app while the user answers.
       result.destroy();
@@ -58,6 +59,10 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
         const choice = await ask<'export' | 'open' | 'cancel'>((answer) => ({ type: 'missing-images', names: missingImages, answer }));
         if (choice === 'open') onOpenImages?.();
         if (choice !== 'export') return;
+      }
+      if (brokenDiagrams) {
+        const title = brokenDiagramsTitle(brokenDiagrams);
+        if (!(await ask<boolean>((answer) => ({ type: 'broken-diagrams', title, answer })))) return;
       }
       if (needsPrintHelp && !(await ask<boolean>((answer) => ({ type: 'print-help', answer })))) return;
 

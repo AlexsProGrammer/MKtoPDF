@@ -24,6 +24,7 @@ export interface PaginateResult {
   missingImages: string[];
   /** True if a diagram had to be made so small that it is hard to read. */
   tinyDiagrams: boolean;
+  brokenDiagrams: number;
   /** CSS created by Paged.js for these pages. */
   css: string;
   destroy(): void;
@@ -126,11 +127,15 @@ async function render({ html, settings, orientation, title, images, target, isSt
   content.innerHTML = html;
   let missingImages: string[] = [];
   let tinyDiagrams = false;
+  let brokenDiagrams = 0;
   const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
   try {
     await postProcessHtml(content, settings);
     tinyDiagrams = fitDiagrams(content, geometry.contentWidthMm, geometry.contentHeightMm - DIAGRAM_SPACING_MM) < TINY_SCALE;
     missingImages = findMissingImages(content, images);
+    const notes = content.querySelectorAll('.diagram-error');
+    brokenDiagrams = notes.length;
+    notes.forEach((note) => note.remove());
     replaceInternalImageSources(content, images);
     await inlineImageSourcesForExport(content, images);
     missingImages.push(...(await findBrokenImages(content)));
@@ -177,7 +182,7 @@ async function render({ html, settings, orientation, title, images, target, isSt
     }
     const css = (done.polisher.inserted as HTMLStyleElement[]).map((style) => style.textContent ?? '').join('\n');
     finished = true;
-    return { pageCount, report, missingImages, tinyDiagrams, css, destroy: () => destroyPreviewer(done) };
+    return { pageCount, report, missingImages, tinyDiagrams, brokenDiagrams, css, destroy: () => destroyPreviewer(done) };
   } finally {
     URL.revokeObjectURL(stylesUrl);
     if (!finished && previewer) destroyPreviewer(previewer);
@@ -185,5 +190,7 @@ async function render({ html, settings, orientation, title, images, target, isSt
 }
 
 export const TINY_DIAGRAM_MESSAGE = 'A diagram was made much smaller to fit the page. Try another direction or split it.';
+
+export const brokenDiagramsTitle = (count: number) => (count === 1 ? '1 diagram is broken' : `${count} diagrams are broken`);
 
 export const isIncomplete = (report: PaginationReport) => report.missing > 0 || report.clipped > 0;

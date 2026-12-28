@@ -6,7 +6,7 @@ import { Toolbar } from './components/Toolbar';
 import { StylesModal } from './components/StylesModal';
 import { PagePreviewModal } from './components/PagePreviewModal';
 import { ImageManagerModal } from './components/ImageManagerModal';
-import { MissingImagesDialog, PrintHelpDialog } from './components/ExportDialogs';
+import { BrokenDiagramsDialog, MissingImagesDialog, PrintHelpDialog } from './components/ExportDialogs';
 import { EditorView } from '@codemirror/view';
 import { worksheetVars } from './lib/worksheetCss';
 import { useExport } from './hooks/useExport';
@@ -323,6 +323,9 @@ const App: React.FC = () => {
 
         {exportPrompt?.type === 'missing-images' && (
           <MissingImagesDialog names={exportPrompt.names} onAnswer={exportPrompt.answer} />
+        )}
+        {exportPrompt?.type === 'broken-diagrams' && (
+          <BrokenDiagramsDialog title={exportPrompt.title} onAnswer={exportPrompt.answer} />
         )}
         {exportPrompt?.type === 'print-help' && (
           <PrintHelpDialog
