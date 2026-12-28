@@ -122,6 +122,12 @@ const App: React.FC = () => {
   ]);
 
   const { html: htmlOutput, blocks: htmlBlocks, isProcessing, previewFailed, reportRenderTime } = useMarkdownPreview(markdownInput);
+  // The pages counted by Page Preview, which stay true until the document or its style changes.
+  const [counted, setCounted] = useState<{ count: number; html: string; settings: object } | null>(null);
+  const reportPageCount = useCallback(
+    (count: number, html: string, settings: object) => setCounted({ count, html, settings }),
+    []
+  );
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   
@@ -313,6 +319,7 @@ const App: React.FC = () => {
           styleSettings={styleSettings}
           imageSources={imageSources}
           docTitle={documentTitle}
+          onPageCount={reportPageCount}
         />}
         <ImageManagerModal
           isOpen={isImageManagerOpen}
@@ -525,6 +532,7 @@ const App: React.FC = () => {
                 ref={previewRef}
                 htmlBlocks={htmlBlocks}
                 onRendered={reportRenderTime}
+                pageCount={counted?.html === htmlOutput && counted.settings === styleSettings ? counted.count : undefined}
                 styleSettings={styleSettings}
                 showPageBreakLines={showPageBreakLines}
                 orientation={orientation}

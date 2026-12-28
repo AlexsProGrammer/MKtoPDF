@@ -16,6 +16,8 @@ interface PagePreviewModalProps {
   styleSettings: StyleSettings;
   imageSources: Record<string, string>;
   docTitle: string;
+  /** Reports the number of pages of a finished render. */
+  onPageCount?: (count: number, html: string, settings: StyleSettings) => void;
 }
 
 interface Rendered {
@@ -41,6 +43,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
   styleSettings,
   imageSources,
   docTitle,
+  onPageCount,
 }) => {
   const latestRequest = useRef<object | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
@@ -74,6 +77,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         );
         result.destroy();
         if (isStale()) return;
+        onPageCount?.(result.pageCount, htmlContent, styleSettings);
         setRendered({
           request, frame, pageCount: result.pageCount,
           incomplete: isIncomplete(result.report), missingImages: result.missingImages,
@@ -95,7 +99,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
       clearTimeout(timer);
       latestRequest.current = null;
     };
-  }, [isOpen, request, htmlContent, orientation, styleSettings, imageSources, docTitle]);
+  }, [isOpen, request, htmlContent, orientation, styleSettings, imageSources, docTitle, onPageCount]);
 
   if (!isOpen) return null;
 

@@ -137,3 +137,52 @@ test('a window that cannot be loaded can be tried again', async ({ page }) => {
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('button', { name: 'Colors' })).toBeVisible();
 });
+
+test('page break lines suggest about the real number of pages', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const section = (i: number) =>
+    `## Section ${i}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(8)}\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |`;
+  await open(page, `${Array.from({ length: 25 }, (_, i) => section(i + 1)).join('\n\n')}\n\nEND`);
+  await page.getByTitle('Show Page Break Lines').click();
+  const lines = page.locator('.page-break-indicator');
+  await expect(lines.first()).toBeAttached();
+  const suggested = (await lines.count()) + 1;
+  await expect(lines.first()).toHaveText('about page 2');
+
+  await openPreview(page);
+  const real = await page.frameLocator(PREVIEW).locator('.pagedjs_page').count();
+  expect(Math.abs(suggested - real)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(lines.first()).toHaveText(`about page 2 of ${real}`);
+});
+
+const SVG_IMAGE = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400"/></svg>').toString('base64')}`;
+
+// The diagram or image starts at a different height on the first page each time.
+for (const [name, block, selector] of [
+  ['diagram', chain(6), '.mermaid-diagram > svg'],
+  ['image', `![tall](${SVG_IMAGE})`, 'img'],
+] as const) {
+  for (const before of [8, 12, 16]) {
+    test(`a ${name} after ${before} paragraphs is moved whole, not cut`, async ({ page }) => {
+      const filler = Array.from({ length: before }, (_, i) => `Paragraph ${i} lorem ipsum.`).join('\n\n');
+  await open(page, `${filler}\n\n## Heading\n\n${block}\n\nAFTERWARDS`);
+      await openPreview(page);
+      const frame = page.frameLocator(PREVIEW);
+      await expect(frame.locator('.pagedjs_page').first()).toBeAttached();
+      const found = await frame.locator('.pagedjs_pages').evaluate((root, selector) => {
+        const all = Array.from(root.querySelectorAll(selector));
+        const box = all[0].getBoundingClientRect();
+        const page = all[0].closest('.pagedjs_page_content')!;
+        const area = page.getBoundingClientRect();
+        return {
+          count: all.length,
+          inside: box.top >= area.top - 1 && box.bottom <= area.bottom + 1,
+          withHeading: page.textContent!.includes('Heading'),
+        };
+      }, selector);
+      expect(found).toEqual({ count: 1, inside: true, withHeading: true });
+      await expect(frame.locator('.pagedjs_pages')).toContainText('AFTERWARDS');
+    });
+  }
+}

@@ -23,6 +23,10 @@
   box-shadow: 0 2px 12px color-mix(in srgb, var(--callout-color, #448aff) 15%, transparent);
 }
 
+/* With page break lines on, diagrams and images are limited to the page, as in print. */
+.page-lines .mermaid-diagram > svg { max-height: calc(var(--page-lines-height) - 15mm); }
+.page-lines img { max-height: calc(var(--page-lines-height) - 4em); object-fit: contain; }
+
 .page-break-indicator {
   position: absolute;
   left: 0;
