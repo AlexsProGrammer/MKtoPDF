@@ -15,9 +15,18 @@ export default defineConfig({
     // The print settings help would stop every export until it is confirmed.
     storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4317', localStorage: [{ name: 'MD_PRINT_HELP_HIDDEN', value: 'true' }] }] },
   },
-  webServer: {
-    command: 'pnpm exec vite --host 127.0.0.1 --port 4317 --strictPort',
-    url: 'http://127.0.0.1:4317',
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: 'pnpm exec vite --host 127.0.0.1 --port 4317 --strictPort',
+      url: 'http://127.0.0.1:4317',
+      reuseExistingServer: false,
+    },
+    // The finished build, for what only it has: working without a connection.
+    {
+      command: 'pnpm build && pnpm preview --host 127.0.0.1 --port 4318 --strictPort',
+      url: 'http://127.0.0.1:4318',
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
 });
