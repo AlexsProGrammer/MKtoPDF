@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.9.1] - 2026-12-28
+
+Keep several documents, open and save Markdown files, and paste or drop images. Your existing draft appears as the first document.
+
+### Added
+- **Documents**: a list next to the title with search, new, rename, duplicate, download and delete. A deleted document can be brought back for 10 seconds
+- **Open**: `Ctrl+O`, a button, or dropping `.md`, `.markdown` and `.txt` files anywhere in the window. Several files at once are fine
+- **Save**: `Ctrl+S` or a button. Uploaded images are put inside the file, or left out if you choose "Without images"
+- **Backup**: "Download all" makes one file with documents, images, fonts and style settings. "Restore backup" adds them without replacing anything
+- **Images**: paste or drop them into the editor. The image window shows where each one is used and can remove unused ones
+- **Two tabs**: if both change the same document, you are asked which version to keep
+- **Open example**: the example text as a new document
+
+### Changed
+- **Reset** is gone. "New document" gives you an empty page and destroys nothing
+- **Saving**: documents are kept in IndexedDB, so a full local storage no longer stops them from being saved
+- **Deleting an image** that a document uses asks first
+- **Shortcuts**: `Ctrl+P`, `Ctrl+S` and `Ctrl+O` do nothing while a window is open, except `Ctrl+P` in Page Preview
+- **Example text**: rewritten
+
+### Fixed
+- **Title**: an empty title left only a tiny, invisible button. `Enter` now accepts and `Esc` cancels
+
 ## [0.9.0] - 2026-12-28
 
 Formatting works on any selection, can be undone with a second click and has keyboard shortcuts.
