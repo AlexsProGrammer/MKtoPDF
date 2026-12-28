@@ -10,7 +10,7 @@ const SAVE_DELAY_MS = 300;
 /** The stored style settings, checked and completed, together with the uploaded fonts. */
 export function useStyleSettings() {
   const [stored, setStored, saveFailed] = useLocalStorage<unknown>(SETTINGS_KEY, DEFAULT_STYLE_SETTINGS, undefined, SAVE_DELAY_MS);
-  const { fonts, uploadFont, removeFont } = useFonts();
+  const { fonts, fontRecords, uploadFont, addFonts, removeFont } = useFonts();
 
   const styleSettings = useMemo<StyleSettings>(
     () => ({ ...loadStyleSettings(stored), customFonts: fonts }),
@@ -27,5 +27,5 @@ export function useStyleSettings() {
     });
   }, [setStored]);
 
-  return { styleSettings, setStyleSettings, saveFailed, fonts, uploadFont, removeFont };
+  return { styleSettings, setStyleSettings, saveFailed, fonts, fontRecords, uploadFont, addFonts, removeFont };
 }

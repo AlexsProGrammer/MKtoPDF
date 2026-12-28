@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Download, Save } from 'lucide-react';
 import { toast } from 'sonner';
+import { downloadMarkdown } from '../lib/documents/download';
 
 interface SaveStatusProps {
   saveFailed: boolean;
@@ -8,21 +9,16 @@ interface SaveStatusProps {
   previewFailed: boolean;
   markdown: string;
   title: string;
+  /** False when the browser keeps only the open document. */
+  persistent: boolean;
 }
 
-function downloadMarkdown(markdown: string, title: string) {
-  const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${title.replace(/[\\/:*?"<>|]/g, '_').trim() || 'document'}.md`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export const SaveStatus: React.FC<SaveStatusProps> = ({ saveFailed, isProcessing, previewFailed, markdown, title }) => {
+export const SaveStatus: React.FC<SaveStatusProps> = ({ saveFailed, isProcessing, previewFailed, markdown, title, persistent }) => {
   useEffect(() => {
     if (!saveFailed) return;
-    toast.error('Your browser storage is full. Download your document so you do not lose changes.', {
+    toast.error(persistent
+      ? 'Your browser storage is full. Download your document so you do not lose changes.'
+      : 'This browser keeps only the open document. Download the others so you do not lose them.', {
       id: 'save-failed',
       duration: Infinity,
     });
@@ -35,7 +31,7 @@ export const SaveStatus: React.FC<SaveStatusProps> = ({ saveFailed, isProcessing
       window.removeEventListener('beforeunload', warnBeforeClose);
       toast.dismiss('save-failed');
     };
-  }, [saveFailed]);
+  }, [saveFailed, persistent]);
 
   return (
     <div className="flex items-center gap-2 text-xs whitespace-nowrap">

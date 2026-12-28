@@ -1,4 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
+import { toast } from 'sonner';
+import { nameScreenshot, splitImageFiles, validateImageFile } from '../lib/sessionImages';
 import { EditorProps } from '../types';
 import CodeMirror from '@uiw/react-codemirror';
 import { markdown } from '@codemirror/lang-markdown';
@@ -27,10 +29,34 @@ const SHORTCUT_KEYS = Prec.high(keymap.of(SHORTCUTS.flatMap(({ key, command }) =
   },
 }] : []))));
 
-export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange }) => {
+export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange, onImageFiles }) => {
+  // In a ref, so that a new function does not reconfigure the editor.
+  const imageFiles = useRef(onImageFiles);
+  imageFiles.current = onImageFiles;
   const extensions = useMemo(() => [
     markdown(),
     SHORTCUT_KEYS,
+    EditorView.domEventHandlers({
+      paste(event) {
+        const { images, others } = splitImageFiles(event.clipboardData);
+        // Office programs put a picture of the text next to the text itself.
+        if ((!images.length && !others.length) || event.clipboardData?.types.includes('text/plain')) return false;
+        event.preventDefault();
+        if (images.length) imageFiles.current?.(images.map((file) => nameScreenshot(file)));
+        else toast.error(validateImageFile(others[0]));
+        return true;
+      },
+      drop(event, view) {
+        const { images, others } = splitImageFiles(event.dataTransfer);
+        // Without this the editor would insert the content of any other file as text.
+        if (!images.length && !others.length) return false;
+        event.preventDefault();
+        const position = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+        if (images.length) imageFiles.current?.(images, position);
+        else toast.error(validateImageFile(others[0]));
+        return true;
+      },
+    }),
     EditorView.updateListener.of((update) => {
       if (update.selectionSet || update.docChanged) onFormatsChange?.(JSON.stringify(activeFormats(update.state)));
     }),

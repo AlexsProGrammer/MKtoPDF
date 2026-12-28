@@ -59,17 +59,17 @@ test('one undo takes back one toolbar action', async ({ page }) => {
   await expect.poll(() => lines(page)).toEqual(['word']);
 });
 
-test('focus stays on a toolbar button while the preview updates', async ({ page }) => {
+test('focus stays on a toolbar button while the preview updates', async ({ page, context }) => {
   await open(page, 'word');
   const bold = button(page, 'Bold');
   await bold.focus();
   const handle = (await bold.elementHandle())!;
   // A change from another tab redraws the app without moving the focus.
-  await page.evaluate(() => {
-    const newValue = JSON.stringify('word changed');
-    localStorage.setItem('MD_DRAFT_BUFFER', newValue);
-    window.dispatchEvent(new StorageEvent('storage', { key: 'MD_DRAFT_BUFFER', newValue, storageArea: localStorage }));
-  });
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.locator('.cm-content').click();
+  await other.keyboard.press('Control+End');
+  await other.keyboard.type(' changed');
   await expect(page.locator(PREVIEW).first()).toContainText('word changed');
   expect(await handle.evaluate((el) => el === document.activeElement)).toBe(true);
 });

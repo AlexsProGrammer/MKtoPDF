@@ -29,6 +29,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'task', label: 'Task list', key: 'Mod-Shift-9', command: (s) => setBlock(s, 'task') },
   { id: 'undo', label: 'Undo', key: 'Mod-z' },
   { id: 'redo', label: 'Redo', key: 'Mod-y', macKey: 'Mod-Shift-z' },
+  { id: 'open', label: 'Open a file', key: 'Mod-o' },
+  { id: 'save', label: 'Save as a file', key: 'Mod-s' },
   { id: 'export', label: 'Export as PDF', key: 'Mod-p' },
 ];
 

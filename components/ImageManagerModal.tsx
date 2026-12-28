@@ -2,6 +2,7 @@ import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { X, Upload, Copy, Trash2, PlusCircle, Image as ImageIcon, ImageOff, RefreshCw } from 'lucide-react';
 import { SessionImageAsset, buildInternalImageUrl, extractMkimgIds } from '../lib/sessionImages';
 import { toast } from 'sonner';
+import { Dialog, primary, secondary } from './ExportDialogs';
 
 interface ImageManagerModalProps {
   isOpen: boolean;
@@ -13,6 +14,10 @@ interface ImageManagerModalProps {
   onDeleteImage: (imageId: string) => void;
   markdownContent?: string;
   onRestoreImage?: (id: string, file: File) => Promise<void>;
+  /** How many documents use each image. */
+  usage: Record<string, number>;
+  /** Not set when the other documents are unknown, so nothing may count as unused. */
+  onRemoveUnused?: (ids: string[]) => void;
 }
 
 function formatBytes(value: number): string {
@@ -37,10 +42,15 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
   onDeleteImage,
   markdownContent = '',
   onRestoreImage,
+  usage,
+  onRemoveUnused,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const reuploadInputRef = useRef<HTMLInputElement>(null);
   const [reuploadTargetId, setReuploadTargetId] = useState<string | null>(null);
+
+  const [confirm, setConfirm] = useState<{ type: 'delete'; image: SessionImageAsset } | { type: 'unused' } | null>(null);
+  const unused = images.filter((img) => !usage[img.id]);
 
   const [usedBytes, setUsedBytes] = useState<number | null>(null);
   useEffect(() => {
@@ -90,7 +100,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label="Images" className="fixed inset-0 z-[110] flex items-center justify-center" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div
         className="relative w-full max-w-2xl bg-white rounded-2xl border border-gray-200 shadow-2xl overflow-hidden"
@@ -131,6 +141,11 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
             <Upload size={16} />
             Upload Images
           </button>
+          {onRemoveUnused && unused.length > 0 && (
+            <button onClick={() => setConfirm({ type: 'unused' })} className={`ml-2 ${secondary}`}>
+              Remove unused images ({unused.length})
+            </button>
+          )}
         </div>
 
         <div className="max-h-[55vh] overflow-y-auto">
@@ -191,6 +206,9 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-gray-800 truncate">{img.name}</p>
                     <p className="text-xs text-gray-500">{formatBytes(img.size)} · {img.mimeType}</p>
+                    <p className="text-xs text-gray-500">
+                      {usage[img.id] ? `Used in ${usage[img.id]} ${usage[img.id] === 1 ? 'document' : 'documents'}` : 'Not used'}
+                    </p>
                     <p className="text-xs text-gray-500 truncate">{buildInternalImageUrl(img.id)}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -200,7 +218,7 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
                     <button onClick={() => handleCopyUrl(img.id)} className="p-2 rounded-md border border-gray-200 hover:bg-gray-50 text-gray-600" title="Copy internal URL">
                       <Copy size={16} />
                     </button>
-                    <button onClick={() => onDeleteImage(img.id)} className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50" title="Delete image">
+                    <button onClick={() => (usage[img.id] ? setConfirm({ type: 'delete', image: img }) : onDeleteImage(img.id))} className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50" title="Delete image">
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -210,6 +228,44 @@ export const ImageManagerModal: React.FC<ImageManagerModalProps> = ({
           </div>
         </div>
       </div>
+
+      {confirm && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Dialog
+            title={confirm.type === 'delete' ? 'Delete a used image?' : 'Remove unused images?'}
+            onCancel={() => setConfirm(null)}
+            actions={
+              <>
+                <button className={secondary} autoFocus onClick={() => setConfirm(null)}>Cancel</button>
+                <button
+                  className={primary}
+                  onClick={() => {
+                    if (confirm.type === 'delete') onDeleteImage(confirm.image.id);
+                    else onRemoveUnused?.(unused.map((img) => img.id));
+                    setConfirm(null);
+                  }}
+                >
+                  {confirm.type === 'delete' ? 'Delete' : 'Remove'}
+                </button>
+              </>
+            }
+          >
+            {confirm.type === 'delete' ? (
+              <p>
+                “{confirm.image.name}” is used in {usage[confirm.image.id]}{' '}
+                {usage[confirm.image.id] === 1 ? 'document' : 'documents'}. It will be missing there.
+              </p>
+            ) : (
+              <>
+                <p>No document uses these images. This cannot be undone.</p>
+                <ul className="max-h-40 overflow-auto list-disc pl-5 break-all">
+                  {unused.map((img) => <li key={img.id}>{img.name}</li>)}
+                </ul>
+              </>
+            )}
+          </Dialog>
+        </div>
+      )}
     </div>
   );
 };

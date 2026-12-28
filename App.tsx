@@ -17,88 +17,38 @@ import { useMarkdownPreview } from './hooks/useMarkdownPreview';
 import { SaveStatus } from './components/SaveStatus';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { ViewMode } from './types';
-import { HelpCircle, Keyboard, Printer, RefreshCw, Palette, Edit2, Link as LinkIcon, Unlink, FileText, Ruler } from 'lucide-react';
+import { HelpCircle, Keyboard, Printer, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, FolderOpen, Download } from 'lucide-react';
 import clsx from 'clsx';
 import { toast } from 'sonner';
-import { buildInternalImageUrl } from './lib/sessionImages';
+import { buildInternalImageUrl, extractMkimgIds, imageAltText, SUPPORTED_IMAGE_MIME_TYPES } from './lib/sessionImages';
+import { ConflictDialog } from './components/ConflictDialog';
+import { DocumentPanel } from './components/DocumentPanel';
+import { DocumentTitle } from './components/DocumentTitle';
+import { useDocuments } from './hooks/useDocuments';
+import { useDocumentFiles } from './hooks/useDocumentFiles';
+import { isModalOpen, useFileDrop } from './hooks/useFileDrop';
+import { DOCUMENT_EXTENSIONS } from './lib/documents/files';
+import { EXAMPLE_DOCUMENT } from './lib/documents/example';
+import type { Workspace } from './lib/documents/workspace';
+import { listDocuments } from './lib/storage/documents';
+import { isMac, tooltip } from './lib/shortcuts';
+import { newId } from './lib/newId';
 
-const DEFAULT_MARKDOWN = `# Welcome to MKtoPDF
-
-This is **Phase 6**: **Obsidian Features & Styling**.
-
-## ✨ New Features
-
-### Obsidian Callouts
-Use \`> [!type] Title\` syntax for beautiful callout blocks:
-
-> [!note] Note
-> This is a note callout with useful information.
-
-> [!tip] Pro Tip
-> You can use **bold**, *italic*, and \`code\` inside callouts!
-
-> [!warning] Be Careful
-> This is a warning. Pay attention to this.
-
-> [!danger] Red Flags
-> * Outliers distort Pearson extremely!
-> * $r=0$ only means "no *linear* relationship"
-
-> [!success] All Tests Passing
-> The application is fully functional.
-
-> [!example] Example
-> Here's how you use a code block inside a callout.
-
-> [!question] FAQ
-> How do I use callouts? Just start a blockquote with \`[!type]\`!
-
-### Highlight Syntax
-Use ==double equals== to highlight text.
-
-### Math & Diagrams
-$$
-\\sum_{i=0}^n i^2 = \\frac{(n^2+n)(2n+1)}{6}
-$$
-
-\`\`\`mermaid
-graph TD
-    A[Markdown] -->|Worker| B(HTML)
-    B -->|DOM| C{Preview}
-    C -->|Print| D[PDF]
-    
-    style A fill:#f9f,stroke:#333,stroke-width:2px
-    style D fill:#69f,stroke:#333,stroke-width:2px
-\`\`\`
-
-### Task Lists
-- [x] Mermaid diagrams
-- [x] KaTeX math
-- [x] Obsidian callouts
-- [x] Style customization
-- [ ] More features coming soon!
-
----
-
-### Tables
-| Feature | Status | Notes |
-|---------|--------|-------|
-| Callouts | ✅ Done | 12+ types |
-| Highlights | ✅ Done | ==like this== |
-| Style Modal | ✅ Done | Click the palette icon |
-`;
+const imageMarkdown = (images: { id: string; name: string }[]) =>
+  images.map(({ id, name }) => `![${imageAltText(name)}](${buildInternalImageUrl(id)})`).join('\n');
 
 const loadStylesModal = () => import('./components/StylesModal').then((m) => m.StylesModal);
 const loadPagePreview = () => import('./components/PagePreviewModal').then((m) => m.PagePreviewModal);
 
-const isText = (value: unknown): value is string => typeof value === 'string';
-
-const App: React.FC = () => {
-  // Persistence using localStorage
-  const [markdownInput, setMarkdownInput, draftFailed] = useLocalStorage<string>('MD_DRAFT_BUFFER', DEFAULT_MARKDOWN, isText);
+const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
+  const documents = useDocuments(workspace);
+  const { active, setContent } = documents;
+  const markdownInput = active.content;
+  const documentTitle = active.title;
+  // A new key gives a new editor, so that undo never crosses documents.
+  const editorKey = `${documents.activeId}:${documents.revision}`;
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('MD_VIEW_MODE', 'split');
-  const [documentTitle, setDocumentTitle, titleFailed] = useLocalStorage<string>('MD_DOC_TITLE', 'Untitled Document', isText);
-  const { styleSettings, setStyleSettings, saveFailed: settingsFailed, fonts, uploadFont, removeFont } = useStyleSettings();
+  const { styleSettings, setStyleSettings, saveFailed: settingsFailed, fonts, fontRecords, uploadFont, addFonts, removeFont } = useStyleSettings();
   const [isSyncScrollEnabled, setIsSyncScrollEnabled] = useLocalStorage<boolean>('MD_SYNC_SCROLL', true);
   const [wordWrap, setWordWrap] = useLocalStorage<boolean>('MD_WORD_WRAP', false);
   const [showPageBreakLines, setShowPageBreakLines] = useState(false);
@@ -122,7 +72,7 @@ const App: React.FC = () => {
     styleSettings.worksheetSpaceBorder,
   ]);
 
-  const { html: htmlOutput, blocks: htmlBlocks, isProcessing, previewFailed, reportRenderTime } = useMarkdownPreview(markdownInput);
+  const { html: htmlOutput, blocks: htmlBlocks, isProcessing, previewFailed, reportRenderTime } = useMarkdownPreview(markdownInput, documents.activeId);
   // The pages counted by Page Preview, which stay true until the document or its style changes.
   const [counted, setCounted] = useState<{ count: number; html: string; settings: object } | null>(null);
   const reportPageCount = useCallback(
@@ -140,12 +90,8 @@ const App: React.FC = () => {
   const [isImageManagerOpen, setIsImageManagerOpen] = useState(false);
   const StylesModal = useLazyComponent(loadStylesModal, isStylesOpen, setIsStylesOpen, 'Style settings');
   const PagePreviewModal = useLazyComponent(loadPagePreview, isPagePreviewOpen, setIsPagePreviewOpen, 'Page Preview');
-  const { images, imageSources, persistent: imagesPersistent, uploadImages, restoreImage, deleteImage } = useImages();
+  const { images, imageSources, records: imageRecords, persistent: imagesPersistent, uploadImages, addImages, restoreImage, deleteImage, removeImages } = useImages();
   
-  // Title editing state
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const titleInputRef = useRef<HTMLInputElement>(null);
-
   const [isPrintHelpHidden, setIsPrintHelpHidden] = useLocalStorage<boolean>('MD_PRINT_HELP_HIDDEN', false);
   const [isPrintHelpOpen, setIsPrintHelpOpen] = useState(false);
   const openImageManager = useCallback(() => setIsImageManagerOpen(true), []);
@@ -231,6 +177,38 @@ const App: React.FC = () => {
 
   const orientation = styleSettings.orientation ?? 'portrait';
 
+  const [isDocumentListOpen, setIsDocumentListOpen] = useLocalStorage<boolean>('MD_DOCUMENT_LIST', false);
+  const { openFiles, save, downloadAll, restoreBackup } = useDocumentFiles({
+    workspace, images: imageRecords, addImages, fonts: fontRecords, addFonts,
+    settings: styleSettings, setSettings: setStyleSettings,
+  });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const openFileDialog = () => fileInputRef.current?.click();
+
+  // Another document starts at its top.
+  useEffect(() => {
+    previewRef.current?.scrollTo({ top: 0 });
+  }, [documents.activeId]);
+
+  // Counted over all documents, also deleted ones that can still be restored.
+  const imageUsage: Record<string, number> = {};
+  if (isImageManagerOpen) {
+    for (const doc of workspace.allDocuments()) {
+      for (const id of extractMkimgIds(doc.content)) imageUsage[id] = (imageUsage[id] ?? 0) + 1;
+    }
+  }
+  const removeUnusedImages = async (ids: string[]) => {
+    // Read after the latest changes are in, and with what other tabs have saved.
+    await workspace.flush();
+    const used = new Set<string>();
+    const stored = await listDocuments().catch(() => null);
+    if (!stored) return void toast.error('The documents could not be checked, so no image was removed.');
+    for (const doc of [...stored, ...workspace.allDocuments()]) {
+      for (const id of extractMkimgIds(doc.content)) used.add(id);
+    }
+    await removeImages(ids.filter((id) => !used.has(id)));
+  };
+
   const insertImages = useCallback((inserted: { id: string; name: string }[]) => {
     if (!inserted.length) return;
     if (!editorView) {
@@ -240,12 +218,11 @@ const App: React.FC = () => {
 
     const state = editorView.state;
     const selection = state.selection.main;
-    const altText = (name: string) => name.replace(/\.[^/.]+$/, '') || 'alt text';
-    const insert = inserted.map(({ id, name }) => `![${altText(name)}](${buildInternalImageUrl(id)})`).join('\n');
+    const insert = imageMarkdown(inserted);
 
     editorView.dispatch(state.update({
       changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + 2, head: selection.from + 2 + altText(inserted[0].name).length },
+      selection: { anchor: selection.from + 2, head: selection.from + 2 + imageAltText(inserted[0].name).length },
     }));
     editorView.focus();
   }, [editorView]);
@@ -253,6 +230,39 @@ const App: React.FC = () => {
   const handleUploadFiles = useCallback(
     async (files: File[]) => insertImages(await uploadImages(files)),
     [uploadImages, insertImages]
+  );
+
+  /** Pasted and dropped images. Typing can continue while they are saved. */
+  const uploadAndInsert = useCallback(async (files: File[], position?: number) => {
+    if (!editorView) return void uploadImages(files);
+    const documentId = workspace.getSnapshot().activeId;
+    const placeholder = `![Uploading...](#upload-${newId()})`;
+    const { from, to } = position === undefined ? editorView.state.selection.main : { from: position, to: position };
+    editorView.dispatch({
+      changes: { from, to, insert: placeholder },
+      selection: { anchor: from + placeholder.length },
+      userEvent: 'input.paste',
+    });
+
+    const insert = imageMarkdown(await uploadImages(files));
+    // The editor is gone if another document was opened in the meantime.
+    if (!editorView.dom.isConnected) {
+      return workspace.updateContent(documentId, (content) => content.replace(placeholder, () => insert));
+    }
+    const at = editorView.state.doc.toString().indexOf(placeholder);
+    if (at >= 0) editorView.dispatch({ changes: { from: at, to: at + placeholder.length, insert } });
+  }, [editorView, uploadImages, workspace]);
+
+  const isDraggingFiles = useFileDrop(
+    (file) => DOCUMENT_EXTENSIONS.test(file.name),
+    (files) => {
+      const pictures = files.filter((file) => SUPPORTED_IMAGE_MIME_TYPES.has(file.type));
+      const others = files.filter((file) => !pictures.includes(file));
+      if (others.length) void openFiles(others);
+      if (!pictures.length) return;
+      if (viewMode === 'preview') toast.info('Show the editor to insert images.');
+      else void uploadAndInsert(pictures);
+    },
   );
 
   const toggleWordWrap = useCallback(() => setWordWrap((v) => !v), [setWordWrap]);
@@ -268,37 +278,22 @@ const App: React.FC = () => {
     [setStyleSettings]
   );
 
-  // Ctrl+P (Cmd+P on a Mac) exports instead of printing the app.
-  const exportRef = useRef(handleExport);
-  exportRef.current = handleExport;
+  // Ctrl+P, Ctrl+S and Ctrl+O (Cmd on a Mac) work wherever the focus is, but not in a dialog.
+  const shortcuts = useRef<Record<string, () => void>>({});
+  shortcuts.current = { p: handleExport, s: () => void save(documents.activeId), o: openFileDialog };
   useEffect(() => {
-    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'p' || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (!Object.hasOwn(shortcuts.current, key) || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+      // The browser would print or save the app itself.
       e.preventDefault();
-      if (!e.repeat) exportRef.current();
+      // Page Preview is the one window from which exporting makes sense.
+      const blocked = isModalOpen() && !(key === 'p' && document.querySelector('[aria-label="Page Preview"][aria-modal]'));
+      if (!e.repeat && !blocked) shortcuts.current[key]();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
-
-  const handleReset = () => {
-    if (confirm("Are you sure you want to reset the document? This cannot be undone.")) {
-      setMarkdownInput(DEFAULT_MARKDOWN);
-    }
-  };
-
-  // Title edit handling
-  useEffect(() => {
-    if (isEditingTitle && titleInputRef.current) {
-      titleInputRef.current.focus();
-    }
-  }, [isEditingTitle]);
-
-  const handleTitleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsEditingTitle(false);
-  };
 
   return (
       <div className="h-screen w-screen flex flex-col bg-gray-50 text-gray-900 font-sans overflow-hidden">
@@ -336,7 +331,33 @@ const App: React.FC = () => {
           onDeleteImage={deleteImage}
           markdownContent={markdownInput}
           onRestoreImage={restoreImage}
+          usage={imageUsage}
+          onRemoveUnused={documents.persistent && imagesPersistent ? removeUnusedImages : undefined}
         />
+
+        {documents.conflict && (
+          <ConflictDialog title={documents.conflict.title} onAnswer={documents.resolveConflict} />
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".md,.markdown,.txt,text/markdown,text/plain"
+          aria-label="Markdown files"
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            if (files.length) void openFiles(files);
+          }}
+        />
+        {isDraggingFiles && (
+          <div className="fixed inset-0 z-[130] pointer-events-none p-4">
+            <div className="h-full flex items-center justify-center rounded-2xl border-4 border-dashed border-blue-500 bg-blue-50/80 text-lg font-semibold text-blue-700">
+              Drop Markdown files to open them, or images to insert them
+            </div>
+          </div>
+        )}
 
         {exportPrompt?.type === 'missing-images' && (
           <MissingImagesDialog names={exportPrompt.names} onAnswer={exportPrompt.answer} />
@@ -362,32 +383,26 @@ const App: React.FC = () => {
             <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 flex-shrink-0">
               MKtoPDF
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 flex-shrink-0">v0.9.0</span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 flex-shrink-0">v0.9.1</span>
             
             <div className="h-6 w-px bg-gray-300 mx-2 flex-shrink-0"></div>
             
-            {/* Editable Title */}
-            {isEditingTitle ? (
-              <form onSubmit={handleTitleSubmit} className="flex-1 min-w-0">
-                <input
-                  ref={titleInputRef}
-                  type="text"
-                  value={documentTitle}
-                  onChange={(e) => setDocumentTitle(e.target.value)}
-                  onBlur={() => setIsEditingTitle(false)}
-                  className="w-full px-2 py-1 text-sm font-medium border border-blue-400 rounded focus:outline-none focus:ring-2 focus:ring-blue-100"
-                />
-              </form>
-            ) : (
-                <button 
-                  onClick={() => setIsEditingTitle(true)}
-                  className="group flex items-center gap-2 hover:bg-gray-100 px-2 py-1 rounded transition-colors truncate min-w-0"
-                  title="Click to rename"
-                >
-                  <span className="text-sm font-medium text-gray-700 truncate">{documentTitle}</span>
-                  <Edit2 size={12} className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                </button>
-            )}
+            <button
+              onClick={() => setIsDocumentListOpen(!isDocumentListOpen)}
+              className={clsx(
+                "p-1.5 rounded transition-colors flex-shrink-0",
+                isDocumentListOpen ? "text-blue-600 bg-blue-50" : "text-gray-500 hover:text-indigo-600 hover:bg-indigo-50"
+              )}
+              title="Documents"
+              aria-pressed={isDocumentListOpen}
+            >
+              <PanelLeft size={16} />
+            </button>
+            <DocumentTitle
+              key={documents.activeId}
+              title={documentTitle}
+              onRename={(title) => documents.rename(documents.activeId, title)}
+            />
           </div>
 
           <div className="flex bg-gray-100 p-1 rounded-lg">
@@ -409,7 +424,8 @@ const App: React.FC = () => {
 
           <div className="flex items-center gap-3 justify-end">
             <SaveStatus
-              saveFailed={draftFailed || titleFailed || settingsFailed}
+              saveFailed={documents.saveFailed || settingsFailed}
+              persistent={documents.persistent}
               isProcessing={isProcessing}
               previewFailed={previewFailed}
               markdown={markdownInput}
@@ -465,11 +481,19 @@ const App: React.FC = () => {
             </button>
 
             <button
-              onClick={handleReset}
-              className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-              title="Reset Document"
+              onClick={openFileDialog}
+              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+              title={tooltip('Open file', 'open')}
             >
-              <RefreshCw size={16} />
+              <FolderOpen size={16} />
+            </button>
+
+            <button
+              onClick={() => void save(documents.activeId)}
+              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+              title={tooltip('Save file', 'save')}
+            >
+              <Download size={16} />
             </button>
 
             <button
@@ -507,11 +531,29 @@ const App: React.FC = () => {
         {/* Main Content Area */}
         <main className="flex-1 flex overflow-hidden relative">
 
+          {isDocumentListOpen && (
+            <DocumentPanel
+              documents={documents.docs}
+              activeId={documents.activeId}
+              onOpen={documents.open}
+              onCreate={() => documents.create()}
+              onOpenExample={() => documents.create({ title: 'Example', content: EXAMPLE_DOCUMENT })}
+              onOpenFile={openFileDialog}
+              onRename={documents.rename}
+              onDuplicate={documents.duplicate}
+              onDownload={save}
+              onDelete={documents.remove}
+              onDownloadAll={downloadAll}
+              onRestoreBackup={restoreBackup}
+              onClose={() => setIsDocumentListOpen(false)}
+            />
+          )}
+
           {/* Editor Pane Container */}
           <div className={clsx(
             "h-full border-r border-gray-200 bg-white flex flex-col transition-all duration-300 ease-in-out",
             viewMode === 'preview' ? "hidden" : "block",
-            viewMode === 'split' ? "w-1/2" : "w-full"
+            viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
           )}>
             {/* Toolbar - Only visible in editor/split mode */}
             <Toolbar 
@@ -529,8 +571,10 @@ const App: React.FC = () => {
 
             <div className="flex-1 overflow-hidden">
               <EditorPane
+                key={editorKey}
                 content={markdownInput}
-                onChange={setMarkdownInput}
+                onChange={setContent}
+                onImageFiles={uploadAndInsert}
                 onEditorMount={setEditorView}
                 wordWrap={wordWrap}
                 onFormatsChange={setFormats}
@@ -542,7 +586,7 @@ const App: React.FC = () => {
           <div className={clsx(
             "h-full bg-gray-50 transition-all duration-300 ease-in-out",
             viewMode === 'editor' ? "hidden" : "block",
-            viewMode === 'split' ? "w-1/2" : "w-full"
+            viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
           )}>
             {/* Forward ref to get scroll container */}
             <PreviewPane 

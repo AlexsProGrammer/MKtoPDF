@@ -70,6 +70,26 @@ export function validateImageFile(file: File): string | null {
   return null;
 }
 
+/** The files of a paste or drop, divided into images that can be stored and everything else. */
+export function splitImageFiles(data: DataTransfer | null): { images: File[]; others: File[] } {
+  const files = Array.from(data?.files ?? []);
+  const images = files.filter((file) => SUPPORTED_IMAGE_MIME_TYPES.has(file.type));
+  return { images, others: files.filter((file) => !images.includes(file)) };
+}
+
+/** Pasted screenshots are all called "image.png", so they get the date and time instead. */
+export function nameScreenshot(file: File, now = new Date()): File {
+  if (!/^(image\.\w+)?$/.test(file.name)) return file;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const time = `${two(now.getHours())}.${two(now.getMinutes())}.${two(now.getSeconds())}`;
+  const extension = file.type.split('/')[1] ?? 'png';
+  return new File([file], `Screenshot ${date} ${time}.${extension}`, { type: file.type });
+}
+
+/** A file name as the description of an image. Brackets would end it early. */
+export const imageAltText = (name: string) => name.replace(/\.[^/.]+$/, '').replace(/[[\]]/g, '') || 'alt text';
+
 /** Return the set of unique mkimg IDs referenced anywhere in the given markdown string. */
 export function extractMkimgIds(markdownText: string): string[] {
   const ids = new Set<string>();

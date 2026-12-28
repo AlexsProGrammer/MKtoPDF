@@ -14,7 +14,7 @@ const NOTHING = { html: '', blocks: [] as string[] };
  * Turns Markdown into sanitized HTML, in a worker when possible.
  * Every request is numbered so that outdated results are ignored.
  */
-export function useMarkdownPreview(markdown: string) {
+export function useMarkdownPreview(markdown: string, documentId = '') {
   const [{ html, blocks }, setResult] = useState(NOTHING);
   const cache = useRef<SanitizeCache>(new Map());
   const sanitizeMs = useRef(0);
@@ -97,7 +97,15 @@ export function useMarkdownPreview(markdown: string) {
 
   // Debounced updates while typing. The first document is handled above.
   const sent = useRef(markdown);
+  const shown = useRef(documentId);
   useEffect(() => {
+    // Another document is shown at once, so that it is never exported under the wrong name.
+    if (shown.current !== documentId) {
+      shown.current = documentId;
+      sent.current = markdown;
+      request(markdown);
+      return;
+    }
     if (markdown === sent.current) return;
     const slow = sanitizeMs.current + renderMs.current > SLOW_UPDATE_MS;
     const timer = setTimeout(() => {
@@ -105,7 +113,7 @@ export function useMarkdownPreview(markdown: string) {
       request(markdown);
     }, slow ? SLOW_DEBOUNCE_MS : DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [markdown, request]);
+  }, [markdown, documentId, request]);
 
   return { html, blocks, isProcessing, previewFailed, reportRenderTime };
 }

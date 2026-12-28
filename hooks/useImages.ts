@@ -14,7 +14,6 @@ const SOURCE: BlobStoreSource<ImageRecord> = {
 };
 
 
-
 const toRecord = (id: string, file: File): ImageRecord =>
   ({ id, name: file.name, mimeType: file.type, size: file.size, createdAt: Date.now(), blob: file });
 
@@ -122,5 +121,34 @@ export function useImages() {
     toast.success('Image removed');
   }, [unsaved, persistent, changed]);
 
-  return { images, imageSources, persistent, uploadImages, restoreImage, deleteImage };
+  /** Stores images from a file or a backup, without messages. Returns the IDs that were added. */
+  const addImages = useCallback(async (records: ImageRecord[]) => {
+    const added: string[] = [];
+    for (const record of records) {
+      if (typeof (await store(record)) !== 'object') added.push(record.id);
+    }
+    if (added.length) await changed();
+    return added;
+  }, [store, changed]);
+
+  const removeImages = useCallback(async (ids: string[]) => {
+    let failed = 0;
+    for (const id of ids) {
+      unsaved.current.delete(id);
+      forgetLegacy(id);
+      try {
+        await removeImage(id);
+      } catch (error) {
+        console.warn('Could not delete image:', error);
+        failed += 1;
+      }
+    }
+    await changed();
+    if (failed) toast.error('Not all images could be deleted.');
+    else toast.success(ids.length === 1 ? 'Image removed' : `${ids.length} images removed`);
+  }, [unsaved, changed]);
+
+  const records = useMemo(() => entries.map((entry) => entry.record), [entries]);
+
+  return { images, imageSources, records, persistent, uploadImages, addImages, restoreImage, deleteImage, removeImages };
 }

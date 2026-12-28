@@ -109,7 +109,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
   const missing = isRendering ? [] : rendered!.missingImages;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label="Page Preview" className="fixed inset-0 z-[100] flex items-center justify-center" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div
         className="relative bg-gray-100 rounded-2xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col overflow-hidden border border-gray-200"

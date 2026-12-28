@@ -3,7 +3,7 @@
  * after. Other tabs are told about every write.
  */
 import { newId } from '../newId';
-import { deleteDocument, getDocument, listDocuments, saveDocument, type DocumentRecord } from '../storage/documents';
+import { deleteDocument, getDocument, listDocuments, replaceDocument, saveDocument, type DocumentRecord } from '../storage/documents';
 import {
   activeDocumentId, disownDraft, draftOwner, readDraft, rememberActiveDocument, writeDraft, type Draft,
 } from './draft';
@@ -47,17 +47,21 @@ export class Workspace {
   /** Changed here and not yet in the database. */
   private dirty = new Set<string>();
   private failed = new Set<string>();
+  /** What the database held when this tab last read or wrote each document. */
+  private base: Map<string, DocumentRecord>;
+  /** Database work runs one after the other, so that `base` is current for each step. */
+  private queue: Promise<unknown> = Promise.resolve();
   private draftFailed = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private channel: BroadcastChannel | null = null;
   private listeners = new Set<() => void>();
   private state!: WorkspaceState;
 
-  /** Called when another tab deleted the open document. */
-  onDeletedElsewhere?: () => void;
+  private onDeletedElsewhere?: () => void;
 
   constructor(docs: DocumentRecord[], activeId: string, persistent: boolean) {
     this.all = new Map(docs.map((doc) => [doc.id, doc]));
+    this.base = new Map(this.all);
     this.activeId = activeId;
     this.persistent = persistent;
     this.update();
@@ -103,17 +107,56 @@ export class Workspace {
     this.channel?.postMessage({ document: id });
   }
 
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(work);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  /** Another tab saved a different version than the one changed here. */
+  private collide(remote: DocumentRecord) {
+    const { id } = remote;
+    if (id === this.activeId) {
+      this.conflict = remote;
+      return;
+    }
+    // Nobody is looking at it, so both versions are kept.
+    this.keepCopy(this.all.get(id)!);
+    this.adopt(remote);
+    void this.flush();
+  }
+
+  /** Take over the version from the database. */
+  private adopt(doc: DocumentRecord) {
+    this.all.set(doc.id, doc);
+    this.base.set(doc.id, doc);
+    this.dirty.delete(doc.id);
+    this.failed.delete(doc.id);
+  }
+
   private async write(id: string) {
-    const doc = this.all.get(id);
-    if (!doc || !this.persistent || this.conflict?.id === id) return;
+    let doc = this.all.get(id);
+    if (!doc || !this.persistent || !this.dirty.has(id) || this.conflict?.id === id) return;
     try {
-      await saveDocument(doc);
+      const theirs = await replaceDocument(doc, this.base.get(id));
+      if (theirs) {
+        if (!doc.deletedAt) {
+          this.collide(theirs);
+          this.update();
+          return;
+        }
+        // Their changes are deleted with the document, so that an undo brings them back.
+        doc = { ...theirs, deletedAt: doc.deletedAt };
+        this.all.set(id, doc);
+        await saveDocument(doc);
+      }
     } catch (error) {
       console.warn('Could not save the document:', error);
       this.failed.add(id);
       this.update();
       return;
     }
+    this.base.set(id, doc);
     if (this.all.get(id) === doc) this.dirty.delete(id);
     // A draft of an older version would undo this write at the next start.
     if (id !== this.activeId && !doc.deletedAt && draftOwner() === id) writeDraft(doc);
@@ -125,7 +168,7 @@ export class Workspace {
   flush = async () => {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    await Promise.all([...this.dirty].map((id) => this.write(id)));
+    await Promise.all([...this.dirty].map((id) => this.inTurn(() => this.write(id))));
   };
 
   private put(doc: DocumentRecord) {
@@ -243,10 +286,11 @@ export class Workspace {
     this.all.delete(id);
     this.dirty.delete(id);
     this.failed.delete(id);
+    this.base.delete(id);
     this.update();
     if (!this.persistent) return;
     try {
-      await deleteDocument(id);
+      await this.inTurn(() => deleteDocument(id));
       this.post(id);
     } catch (error) {
       console.warn('Could not delete the document:', error);
@@ -263,12 +307,12 @@ export class Workspace {
     if (!remote) return;
     this.conflict = null;
     if (choice === 'mine') {
+      this.base.set(remote.id, remote);
       this.change(remote.id, {});
       this.saveDraft();
     } else {
       if (choice === 'both') this.keepCopy(this.all.get(remote.id)!);
-      this.all.set(remote.id, remote);
-      this.dirty.delete(remote.id);
+      this.adopt(remote);
       this.revision += 1;
       this.saveDraft();
     }
@@ -287,43 +331,48 @@ export class Workspace {
     }
     const local = this.all.get(id);
     const unsaved = this.dirty.has(id);
+    const known = this.base.get(id);
+    // Nothing that this tab has not seen already.
+    if (remote && known && !remote.deletedAt === !known.deletedAt && !differs(known, remote)) return;
 
     if (!remote || remote.deletedAt) {
       if (!local) return;
       // Changes made here bring the document back.
       if (unsaved && !local.deletedAt) return void this.flush();
-      if (remote) this.all.set(id, remote);
+      if (remote) this.adopt(remote);
       if (id === this.activeId) {
         this.openAnother();
         this.onDeletedElsewhere?.();
       }
-      if (!remote) this.all.delete(id);
+      if (!remote) {
+        this.all.delete(id);
+        this.base.delete(id);
+      }
     } else if (!local || !differs(local, remote) || !unsaved) {
       const replaced = id === this.activeId && local && differs(local, remote);
-      this.all.set(id, remote);
-      this.dirty.delete(id);
+      this.adopt(remote);
       if (this.conflict?.id === id) this.conflict = null;
       if (replaced) this.revision += 1;
-    } else if (id === this.activeId) {
-      this.conflict = remote;
     } else {
-      this.keepCopy(local);
-      this.all.set(id, remote);
-      this.dirty.delete(id);
-      void this.flush();
+      this.collide(remote);
     }
     this.update();
   }
 
-  /** Starts saving for this tab. Returns a function that stops it. */
-  connect = () => {
+  /**
+   * Starts saving for this tab. Returns a function that stops it.
+   * `onDeletedElsewhere` is called when another tab deleted the open document.
+   */
+  connect = (onDeletedElsewhere?: () => void) => {
+    this.onDeletedElsewhere = onDeletedElsewhere;
     rememberActiveDocument(this.activeId);
     this.saveDraft();
     this.update();
     if (typeof BroadcastChannel !== 'undefined') {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (e) => {
-        if (typeof e.data?.document === 'string') void this.receive(e.data.document);
+        const id = e.data?.document;
+        if (typeof id === 'string') void this.inTurn(() => this.receive(id));
       };
     }
     const onHidden = () => {

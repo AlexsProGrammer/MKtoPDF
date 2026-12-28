@@ -8,7 +8,7 @@ const MAX_NAME_CHARACTERS = 60;
 
 /** A file name without extension that Windows, macOS and Linux all accept. */
 export function safeFileName(title: string): string {
-  const cleaned = title.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_');
+  const cleaned = title.replace(/[\\/:*?"<>|\p{Cc}]/gu, '_');
   const trimmed = Array.from(cleaned).slice(0, MAX_NAME_CHARACTERS).join('').replace(/^[\s.]+|[\s.]+$/g, '');
   if (!trimmed) return 'document';
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(trimmed) ? `${trimmed}_` : trimmed;

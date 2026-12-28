@@ -219,6 +219,31 @@ describe('two tabs', () => {
     close();
   });
 
+  it('does not overwrite a save it has not heard of yet', async () => {
+    draft('start');
+    const a = await restart();
+    const b = await restart(); // neither tab listens to the other
+    a.setContent('from a');
+    b.setContent('from b');
+    await Promise.all([a.flush(), b.flush()]);
+    expect((await stored()).map((d) => d.content)).toEqual(['from a']);
+    expect(b.getSnapshot().conflict?.content).toBe('from a');
+
+    b.resolveConflict('mine');
+    await b.flush();
+    expect((await stored()).map((d) => d.content)).toEqual(['from b']);
+  });
+
+  it('does not take two saves of its own for another tab', async () => {
+    const w = await restart();
+    const id = w.getSnapshot().activeId;
+    w.rename(id, 'one');
+    w.rename(id, 'two');
+    await w.flush();
+    expect(w.getSnapshot().conflict).toBeNull();
+    expect((await stored())[0].title).toBe('two');
+  });
+
   it('asks which version to keep when both have changes', async () => {
     const { a, b, close } = await twoTabs();
     b.setContent('from b');

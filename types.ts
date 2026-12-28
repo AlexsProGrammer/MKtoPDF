@@ -9,4 +9,6 @@ export interface EditorProps {
   /** Called with the formats at the cursor, as JSON. */
   onFormatsChange?: (formats: string) => void;
   onEditorMount?: (view: EditorView) => void;
+  /** Images that were pasted or dropped. `position` is where they were dropped. */
+  onImageFiles?: (files: File[], position?: number) => void;
 }

@@ -391,7 +391,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
 
     return (
         <>
-        <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
+        <div role="dialog" aria-modal="true" aria-label="Style Settings" className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
             <div
                 className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden border border-gray-200"

@@ -91,5 +91,28 @@ export function useFonts() {
     await changed();
   }, [unsaved, changed]);
 
-  return { fonts, uploadFont, removeFont };
+  /** Adds fonts from a backup. Returns how many could not be used. */
+  const addFonts = useCallback(async (records: FontRecord[]) => {
+    let failed = 0;
+    for (const record of records) {
+      try {
+        await new FontFace(record.name, await record.blob.arrayBuffer()).load();
+      } catch {
+        failed += 1;
+        continue;
+      }
+      try {
+        await saveFont(record);
+      } catch (error) {
+        console.warn('Could not save font:', error);
+        unsaved.current.set(record.name, record);
+      }
+    }
+    await changed();
+    return failed;
+  }, [unsaved, changed]);
+
+  const fontRecords = useMemo(() => entries.map((entry) => entry.record), [entries]);
+
+  return { fonts, fontRecords, uploadFont, addFonts, removeFont };
 }

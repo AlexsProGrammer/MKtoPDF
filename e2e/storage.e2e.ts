@@ -39,16 +39,34 @@ const fontStatus = (page: Page, family: string) =>
     return faces.map((f) => f.status);
   }, family);
 
-test('a full browser storage is reported and the document can be downloaded', async ({ page }) => {
-  await start(page);
-  await page.evaluate(() => {
-    for (let size = 1 << 20, i = 0; size >= 1; ) {
-      try { localStorage.setItem(`filler${i++}`, 'x'.repeat(size)); } catch { size >>= 1; }
-    }
-  });
+const fillLocalStorage = (page: Page) => page.evaluate(() => {
+  for (let size = 1 << 20, i = 0; size >= 1; ) {
+    try { localStorage.setItem(`filler${i++}`, 'x'.repeat(size)); } catch { size >>= 1; }
+  }
+});
+const typeAtEnd = async (page: Page, text: string) => {
   await editor(page).click();
   await page.keyboard.press('Control+End');
-  await page.keyboard.insertText('\n\nUNSAVED ' + 'y'.repeat(500));
+  await page.keyboard.insertText(text);
+};
+
+test('with a full browser storage the database still keeps the document', async ({ page }) => {
+  await start(page);
+  await fillLocalStorage(page);
+  await typeAtEnd(page, '\n\nKEPT ' + 'y'.repeat(500));
+  await expect(saved(page)).toBeVisible();
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(preview(page)).toContainText('KEPT', { timeout: 20_000 });
+});
+
+test('a document that cannot be stored is reported and can be downloaded', async ({ page }) => {
+  await start(page);
+  await fillLocalStorage(page);
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  });
+  await typeAtEnd(page, '\n\nUNSAVED ' + 'y'.repeat(500));
 
   await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toBeVisible();
   await expect(saved(page)).toBeHidden();
@@ -131,6 +149,8 @@ test('two tabs see each other\'s images', async ({ page, context }) => {
     await loaded(tab, 'second.png');
   }
   await page.locator('div').filter({ has: thumbnail(page, 'first.png') }).last().getByTitle('Delete image').click();
+  // The upload also put the image into the document.
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(thumbnail(other, 'first.png')).toHaveCount(0);
 });
 
