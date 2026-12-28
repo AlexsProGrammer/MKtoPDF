@@ -76,3 +76,30 @@ test('a broken diagram is reported before printing', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Export anyway' }).click({ timeout: 40_000 });
   await expect(page.getByText(/Print dialog opened/)).toBeVisible({ timeout: 40_000 });
 });
+
+/** Marks the elements in the preview, to see afterwards which are still the same ones. */
+const mark = (page: Page) =>
+  page.evaluate(() => document.querySelectorAll('.prose-preview > div > *').forEach((el) => el.setAttribute('data-old', '')));
+
+test('a style change does not draw the diagrams again', async ({ page }) => {
+  await open(page, `${chain(3)}\n\nEND`);
+  await expect(page.locator('.prose-preview .mermaid-diagram')).toHaveCount(1);
+  await mark(page);
+  await page.getByTitle('Style Settings').click();
+  await page.getByRole('slider').first().fill('20');
+  await expect(page.locator('.prose-preview').first()).toHaveCSS('font-size', '20px');
+  await expect(page.locator('.prose-preview .mermaid-diagram[data-old]')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('MD_STYLE_SETTINGS') ?? '{}').fontSize)).toBe(20);
+});
+
+test('typing rebuilds only the block that changed', async ({ page }) => {
+  await open(page, `# Title\n\n${chain(3)}\n\nfirst\n\nsecond`);
+  await expect(page.locator('.prose-preview .mermaid-diagram')).toHaveCount(1);
+  await mark(page);
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('!');
+  const preview = page.locator('.prose-preview > div');
+  await expect(preview.locator('p').last()).toHaveText('second!');
+  await expect(preview.locator('> :not([data-old])')).toHaveText(['second!']);
+});

@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { sanitizeHtml } from '../lib/markdownEngine';
+import { sanitizeBlocks, SanitizeCache } from '../lib/htmlBlocks';
 import { parseMarkdown } from '../lib/markdownParser';
 import { preprocessMarkdown } from '../lib/markdownPreprocess';
 
 const DEBOUNCE_MS = 300;
+/** Used instead while updates take long, so that they disturb typing less often. */
+const SLOW_DEBOUNCE_MS = 600;
+const SLOW_UPDATE_MS = 100;
+
+const NOTHING = { html: '', blocks: [] as string[] };
 
 /**
  * Turns Markdown into sanitized HTML, in a worker when possible.
  * Every request is numbered so that outdated results are ignored.
  */
 export function useMarkdownPreview(markdown: string) {
-  const [html, setHtml] = useState('');
+  const [{ html, blocks }, setResult] = useState(NOTHING);
+  const cache = useRef<SanitizeCache>(new Map());
+  const sanitizeMs = useRef(0);
+  const renderMs = useRef(0);
+  const reportRenderTime = useCallback((ms: number) => { renderMs.current = ms; }, []);
   const [isProcessing, setIsProcessing] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -21,7 +30,12 @@ export function useMarkdownPreview(markdown: string) {
   const finish = useCallback((id: number, result: () => string) => {
     if (id !== requestId.current) return;
     try {
-      setHtml(sanitizeHtml(result()));
+      const raw = result();
+      const start = performance.now();
+      const clean = sanitizeBlocks(raw, cache.current);
+      cache.current = clean.cache;
+      setResult({ html: clean.blocks.join(''), blocks: clean.blocks });
+      sanitizeMs.current = performance.now() - start;
       setPreviewFailed(false);
     } catch (error) {
       console.error('Preview error:', error);
@@ -85,12 +99,13 @@ export function useMarkdownPreview(markdown: string) {
   const sent = useRef(markdown);
   useEffect(() => {
     if (markdown === sent.current) return;
+    const slow = sanitizeMs.current + renderMs.current > SLOW_UPDATE_MS;
     const timer = setTimeout(() => {
       sent.current = markdown;
       request(markdown);
-    }, DEBOUNCE_MS);
+    }, slow ? SLOW_DEBOUNCE_MS : DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [markdown, request]);
 
-  return { html, isProcessing, previewFailed };
+  return { html, blocks, isProcessing, previewFailed, reportRenderTime };
 }

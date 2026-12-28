@@ -34,6 +34,8 @@ const ready = (page: Page) => expect(page.getByText('Ready to Print')).toBeVisib
 async function openPreview(page: Page) {
   await page.getByTitle('Page Preview').click();
   await ready(page);
+  // The frame loads its pages a moment after the status changes.
+  await expect(page.frameLocator(PREVIEW).locator('.pagedjs_page').first()).toBeAttached();
 }
 
 async function exportPdf(page: Page) {

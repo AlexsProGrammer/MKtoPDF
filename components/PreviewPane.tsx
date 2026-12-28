@@ -1,15 +1,19 @@
-import React, { forwardRef, useEffect, useRef, useCallback, useState } from 'react';
+import React, { forwardRef, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { StyleSettings, stylesToCSSVars, DEFAULT_STYLE_SETTINGS } from '../lib/styleSettings';
 import clsx from 'clsx';
 import { postProcessHtml } from '../lib/markdownEngine';
-import { replaceInternalImageSources } from '../lib/sessionImages';
+import { BlockRenderer } from '../lib/blockRenderer';
+import { extractMkimgIds, replaceInternalImageSources } from '../lib/sessionImages';
 
 interface PreviewPaneProps {
-  htmlContent: string;
+  htmlBlocks: string[];
   styleSettings?: StyleSettings;
   showPageBreakLines?: boolean;
   orientation?: 'portrait' | 'landscape';
   imageSources?: Record<string, string>;
+  /** How long the last update kept the page busy, roughly. */
+  onRendered?: (ms: number) => void;
 }
 
 // A4 dimensions in mm, minus margins (20mm each side)
@@ -21,107 +25,108 @@ const PAGE_HEIGHTS = {
 // Convert mm to px (at 96 DPI, 1mm ≈ 3.7795px)
 const MM_TO_PX = 3.7795;
 
-export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({ 
-  htmlContent, 
-  styleSettings,
+const NO_IMAGES: Record<string, string> = {};
+
+export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
+  htmlBlocks,
+  styleSettings = DEFAULT_STYLE_SETTINGS,
   showPageBreakLines = false,
   orientation = 'portrait',
-  imageSources = {},
+  imageSources = NO_IMAGES,
+  onRendered,
 }, ref) => {
-  const currentSettings = styleSettings || DEFAULT_STYLE_SETTINGS;
-  const cssVars = stylesToCSSVars(currentSettings);
   const contentRef = useRef<HTMLDivElement>(null);
+  const renderer = useRef<BlockRenderer | null>(null);
   const [pageBreaks, setPageBreaks] = useState<number[]>([]);
+  const [renderCount, setRenderCount] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
 
-  // Post-process HTML after content updates (callouts, mermaid, code labels, math)
+  // Only these settings change the elements. Colors, sizes and fonts are CSS variables.
+  const { codeBlockLineNumbers, tableRepeatHeader, calloutColors } = styleSettings;
+  const contentKey = JSON.stringify([codeBlockLineNumbers, tableRepeatHeader, calloutColors, retryCount]);
+  const settingsRef = useRef(styleSettings);
+  settingsRef.current = styleSettings;
+
   useEffect(() => {
-    if (contentRef.current) {
-      // Set the sanitized HTML
-      contentRef.current.innerHTML = htmlContent;
+    const container = contentRef.current;
+    if (!container) return;
+    renderer.current ??= new BlockRenderer(container);
+    const settings = settingsRef.current;
+    const start = performance.now();
 
-      // Run post-processing pipeline (callouts, mermaid, code labels, math)
-      postProcessHtml(contentRef.current, currentSettings).then(() => {
-        replaceInternalImageSources(contentRef.current!, imageSources);
+    const keyOf = (block: string) => {
+      const images = block.includes('mkimg:') ? extractMkimgIds(block).map((id) => imageSources[id]).join() : '';
+      return `${contentKey}\n${images}\n${block}`;
+    };
+    const build = async (wrapper: HTMLElement) => {
+      let complete = true;
+      try {
+        await postProcessHtml(wrapper, settings);
+      } catch (error) {
+        console.warn('Post-processing failed:', error);
+        complete = false;
+        toast.error('Parts of the preview could not be loaded.', {
+          id: 'preview-load',
+          action: { label: 'Try again', onClick: () => setRetryCount((n) => n + 1) },
+        });
+      }
+      replaceInternalImageSources(wrapper, imageSources);
+      return complete;
+    };
 
-        // After processing, calculate page break lines if needed
-        if (showPageBreakLines && contentRef.current) {
-          calculatePageBreaks();
-        }
-      });
-    }
-  }, [htmlContent, currentSettings, showPageBreakLines, imageSources]);
-
-  // Recalculate page breaks when toggle or orientation changes
-  useEffect(() => {
-    if (showPageBreakLines && contentRef.current) {
-      calculatePageBreaks();
-    } else {
-      setPageBreaks([]);
-    }
-  }, [showPageBreakLines, orientation, htmlContent]);
-
-  const calculatePageBreaks = useCallback(() => {
-    if (!contentRef.current) return;
-    
-    const pageHeightPx = PAGE_HEIGHTS[orientation] * MM_TO_PX;
-    const contentHeight = contentRef.current.scrollHeight;
-    const breaks: number[] = [];
-    
-    // Find all explicit page-break elements in the DOM
-    const pageBreakEls = contentRef.current.querySelectorAll('.page-break, hr.print-page-break');
-    const explicitBreakPositions: number[] = [];
-    
-    pageBreakEls.forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      const containerRect = contentRef.current!.getBoundingClientRect();
-      const relativeTop = rect.top - containerRect.top;
-      explicitBreakPositions.push(relativeTop);
+    renderer.current.update(htmlBlocks, keyOf, build).then((current) => {
+      if (!current) return;
+      setRenderCount((n) => n + 1);
+      // Measured after the browser has laid the new content out.
+      requestAnimationFrame(() => setTimeout(() => onRendered?.(performance.now() - start)));
     });
-    
-    // Sort explicit breaks by position
-    explicitBreakPositions.sort((a, b) => a - b);
-    
-    // Build page breaks: combine explicit page-break positions with natural page height overflows
+  }, [htmlBlocks, contentKey, imageSources, onRendered]);
+
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!showPageBreakLines || !content) {
+      setPageBreaks([]);
+      return;
+    }
+
+    const pageHeightPx = PAGE_HEIGHTS[orientation] * MM_TO_PX;
+    const contentHeight = content.scrollHeight;
+    const breaks: number[] = [];
+
+    // Find all explicit page-break elements in the DOM
+    const containerTop = content.getBoundingClientRect().top;
+    const explicit = Array.from(content.querySelectorAll('.page-break, hr.print-page-break'))
+      .map((el) => el.getBoundingClientRect().top - containerTop)
+      .sort((a, b) => a - b);
+
+    // Combine explicit page breaks with natural page height overflows
     let lastBreakY = 0;
-    let explicitIdx = 0;
-    
+    let next = 0;
     while (lastBreakY < contentHeight) {
-      const nextNaturalBreak = lastBreakY + pageHeightPx;
-      
-      // Check if there's an explicit break before the next natural page break
-      if (explicitIdx < explicitBreakPositions.length && explicitBreakPositions[explicitIdx] < nextNaturalBreak && explicitBreakPositions[explicitIdx] > lastBreakY) {
-        // Use explicit break position
-        const breakPos = explicitBreakPositions[explicitIdx];
-        breaks.push(breakPos);
-        lastBreakY = breakPos;
-        explicitIdx++;
+      const natural = lastBreakY + pageHeightPx;
+      if (next < explicit.length && explicit[next] < natural && explicit[next] > lastBreakY) {
+        breaks.push(explicit[next]);
+        lastBreakY = explicit[next++];
       } else {
-        // Use natural page height
-        if (nextNaturalBreak < contentHeight) {
-          breaks.push(nextNaturalBreak);
-        }
-        lastBreakY = nextNaturalBreak;
-        // Skip any explicit breaks that fall within this page
-        while (explicitIdx < explicitBreakPositions.length && explicitBreakPositions[explicitIdx] <= lastBreakY) {
-          explicitIdx++;
-        }
+        if (natural < contentHeight) breaks.push(natural);
+        lastBreakY = natural;
+        while (next < explicit.length && explicit[next] <= lastBreakY) next++;
       }
     }
-    
     setPageBreaks(breaks);
-  }, [orientation]);
+  }, [showPageBreakLines, orientation, renderCount]);
 
   return (
-    <div 
+    <div
       ref={ref}
       className={clsx(
         "h-full overflow-y-auto p-8 bg-gray-50",
         "prose-preview-container"
       )}
     >
-      <div 
+      <div
         className="prose-preview mx-auto shadow-sm p-10 min-h-full rounded-lg relative"
-        style={cssVars as React.CSSProperties}
+        style={stylesToCSSVars(styleSettings) as React.CSSProperties}
       >
         {/* Content container managed via ref for post-processing */}
         <div ref={contentRef} />

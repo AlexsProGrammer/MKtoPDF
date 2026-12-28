@@ -79,3 +79,34 @@ describe('useLocalStorage save status', () => {
     expect(result.current[0]).toBe('initial');
   });
 });
+
+describe('useLocalStorage delayed saving', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+  const saved = () => window.localStorage.getItem('slow-key');
+  const render = () => renderHook(() => useLocalStorage('slow-key', 'a', undefined, 300));
+
+  it('saves only the last value, after the delay', () => {
+    vi.useFakeTimers();
+    const { result } = render();
+    act(() => result.current[1]('b'));
+    act(() => { vi.advanceTimersByTime(200); });
+    act(() => result.current[1]('c'));
+    act(() => { vi.advanceTimersByTime(299); });
+    expect(result.current[0]).toBe('c');
+    expect(saved()).toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(saved()).toBe('"c"');
+    vi.useRealTimers();
+  });
+
+  it('saves at once when the page is hidden', () => {
+    const { result } = render();
+    act(() => result.current[1]('b'));
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(saved()).toBe('"b"');
+    hidden.mockRestore();
+  });
+});

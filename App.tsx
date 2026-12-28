@@ -118,7 +118,7 @@ const App: React.FC = () => {
     styleSettings.worksheetSpaceBorder,
   ]);
 
-  const { html: htmlOutput, isProcessing, previewFailed } = useMarkdownPreview(markdownInput);
+  const { html: htmlOutput, blocks: htmlBlocks, isProcessing, previewFailed, reportRenderTime } = useMarkdownPreview(markdownInput);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   
@@ -516,7 +516,8 @@ const App: React.FC = () => {
             {/* Forward ref to get scroll container */}
             <PreviewPane 
                 ref={previewRef}
-                htmlContent={htmlOutput} 
+                htmlBlocks={htmlBlocks}
+                onRendered={reportRenderTime}
                 styleSettings={styleSettings}
                 showPageBreakLines={showPageBreakLines}
                 orientation={orientation}

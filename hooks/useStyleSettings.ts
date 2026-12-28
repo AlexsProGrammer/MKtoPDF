@@ -4,9 +4,12 @@ import { DEFAULT_STYLE_SETTINGS, loadStyleSettings, StyleSettings } from '../lib
 import { useFonts } from './useFonts';
 import { useLocalStorage } from './useLocalStorage';
 
+/** Sliders and color fields change the settings many times a second. */
+const SAVE_DELAY_MS = 300;
+
 /** The stored style settings, checked and completed, together with the uploaded fonts. */
 export function useStyleSettings() {
-  const [stored, setStored, saveFailed] = useLocalStorage<unknown>(SETTINGS_KEY, DEFAULT_STYLE_SETTINGS);
+  const [stored, setStored, saveFailed] = useLocalStorage<unknown>(SETTINGS_KEY, DEFAULT_STYLE_SETTINGS, undefined, SAVE_DELAY_MS);
   const { fonts, uploadFont, removeFont } = useFonts();
 
   const styleSettings = useMemo<StyleSettings>(

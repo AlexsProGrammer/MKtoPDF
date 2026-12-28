@@ -63,11 +63,12 @@ export function preprocessMarkdown(markdown: string): string {
  * escaped text, so syntax such as --> survives.
  *
  * @param rawHtml Unsafe HTML string
+ * @param forceBody Set for a part that does not start the document, to keep a leading <style>
  * @returns Sanitized HTML string
  */
-export function sanitizeHtml(rawHtml: string): string {
+export function sanitizeHtml(rawHtml: string, forceBody = false): string {
   if (typeof window === 'undefined') return rawHtml; // Safety for SSR/Node
-  return DOMPurify.sanitize(rawHtml, { ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP });
+  return DOMPurify.sanitize(rawHtml, { ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP, FORCE_BODY: forceBody });
 }
 
 import katex from 'katex';

@@ -1,10 +1,22 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { EditorProps } from '../types';
 import CodeMirror from '@uiw/react-codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorView } from '@codemirror/view';
 
+// Kept outside the component: the editor reconfigures itself when these change.
+const BASIC_SETUP = {
+  lineNumbers: true,
+  foldGutter: true,
+  highlightActiveLine: true,
+  autocompletion: true,
+  bracketMatching: true,
+  closeBrackets: true,
+};
+
 export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap }) => {
+  const extensions = useMemo(() => [markdown(), ...(wordWrap ? [EditorView.lineWrapping] : [])], [wordWrap]);
+
   return (
     <div className="w-full h-full flex flex-col bg-white">
       {/* CodeMirror Instance */}
@@ -13,22 +25,15 @@ export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorM
           value={content}
           height="100%"
           className="h-full text-base"
-          extensions={[markdown(), ...(wordWrap ? [EditorView.lineWrapping] : [])]}
-          onChange={(val) => onChange(val)}
+          extensions={extensions}
+          onChange={onChange}
           onCreateEditor={(view) => {
             if (onEditorMount) {
               onEditorMount(view);
             }
           }}
           theme="light"
-          basicSetup={{
-            lineNumbers: true,
-            foldGutter: true,
-            highlightActiveLine: true,
-            autocompletion: true,
-            bracketMatching: true,
-            closeBrackets: true,
-          }}
+          basicSetup={BASIC_SETUP}
         />
       </div>
     </div>
