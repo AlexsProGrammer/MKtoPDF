@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.9.2] - 2026-12-28
+
+Every function can be reached on a phone, with the keyboard alone and with a screen reader.
+
+### Added
+- **Phones**: one pane with the tabs "Edit" and "Preview". Your split view comes back on a wider screen
+- **More menu**: below 1024 px wide, header actions that do not fit are in one menu
+- **Page Preview**: whole pages are scaled to the window, with the same page breaks. On phones it fills the screen
+- **Keyboard**: windows take the focus, keep it, close with `Esc` and give it back. Arrow keys move between tabs, and `Esc` then `Tab` leaves the editor
+- **Screen readers**: names for buttons, fields and main areas. Save and preview problems are announced
+
+### Changed
+- **Toolbar**: below 1024 px it is one row that scrolls sideways, with the most used buttons first
+- **Document list**: on phones it lies over the page and closes after you choose
+- **Word wrap**: on by default on phones
+- **Sizes**: buttons are at least 32 px, and 44 px on touch screens, where fields also no longer make iOS zoom
+- **Header**: the logo and version number show only from 1280 px, so that the title has room
+- **Contrast and motion**: darker gray and green text, and no animations if your system asks for less motion
+
+### Fixed
+- **Narrow windows**: Export and other header buttons were off screen
+- **Mobile browsers**: their bars covered the lower edge of the app
+- **Image window**: after an upload, typing went into the editor behind the window
+
 ## [0.9.1] - 2026-12-28
 
 Keep several documents, open and save Markdown files, and paste or drop images. Your existing draft appears as the first document.
