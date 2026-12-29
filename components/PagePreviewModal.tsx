@@ -118,7 +118,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
     <Dialog labelledBy={titleId} onClose={onClose} allowsExport className="z-[100] items-center justify-center backdrop-blur-sm">
       <div className="flex h-full w-full flex-col overflow-hidden bg-sunken pb-[env(safe-area-inset-bottom)] md:h-[95dvh] md:max-w-6xl md:rounded-2xl md:border md:border-line md:shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-3 py-3 md:px-6 md:py-4 border-b border-line bg-surface shadow-sm z-10">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-2 px-3 py-3 md:px-6 md:py-4 border-b border-line bg-surface shadow-sm z-10">
           <div className="flex min-w-0 items-center gap-4">
             <div className="hidden md:flex w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 items-center justify-center shadow-md">
               <FileText size={20} className="text-white" />
@@ -135,6 +135,15 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
               </div>
             </div>
           </div>
+
+          {!isRendering && rendered!.incomplete && (
+            <div
+              role="alert"
+              className="order-last w-full md:order-none md:w-auto md:ml-auto md:mr-1 md:max-w-md rounded-lg border border-warn-line bg-warn-soft px-3 py-1.5 text-xs leading-snug text-warn-ink"
+            >
+              Some content may not fit on the page. Please check the pages before exporting.
+            </div>
+          )}
 
           <div className="flex flex-shrink-0 items-center gap-1 md:gap-3">
             {/* Orientation Toggle */}
@@ -165,11 +174,6 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         </div>
 
         {/* Messages */}
-        {!isRendering && rendered!.incomplete && (
-          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
-            Some content may not fit on the page. Please check the pages before exporting.
-          </div>
-        )}
         {!isRendering && rendered!.tinyDiagrams && (
           <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
             {TINY_DIAGRAM_MESSAGE}
