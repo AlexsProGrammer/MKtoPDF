@@ -17,9 +17,13 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 -   **🗂️ Documents and Files**: Keep several documents, open and save `.md` files with their images inside, and paste or drop pictures into the text.
 -   **🌐 Works Offline**: After one visit the app opens and exports without a connection. A new version waits until you choose **Reload**.
 -   **🔤 Same Look Everywhere**: Inter and Fira Code come with the app.
--   **🎨 Robust Styling**: Modern, clean UI built with Tailwind CSS.
+-   **🎨 Styling and Presets**: Fonts, colors, headers and footers, with included presets and your own, which can be saved to a file.
+-   **📏 Paper and Margins**: A4, A5, Letter or Legal, portrait or landscape, with margins of your choice.
+-   **🔍 Page Preview**: Zoom, jump to a page and see small pictures of all pages.
+-   **🌙 Dark Mode**: For the app. The paper stays as it will be printed.
 
 ### Important: Set in Print Screen:
+- Paper size: the one chosen under **Style Settings** → **Layout**, if the browser does not choose it itself
 - Margins: None
 - Scale: Fit to Page width
 - Print headers and footers: Deactivated
@@ -54,10 +58,10 @@ Links in a document are only followed when you click them. There are no analytic
 | Where | What |
 |---|---|
 | IndexedDB (`mktopdf`) | Your documents, uploaded images and uploaded fonts |
-| Local storage (keys starting with `MD_`) | A copy of the open document and its title, style settings, view settings, which document is open, and your choices about remote images |
+| Local storage (keys starting with `MD_`) | A copy of the open document and its title, style settings and your presets, view settings and theme, which document is open, the paper size new settings start with, and your choices about remote images |
 | Cache storage and a service worker | The files of the app, so that it works offline |
 
-**Browser storage is not a backup.** It can be cleared, and Safari may delete the data of sites that were not used for some time. **Download all** in the document list saves documents, images, fonts and style settings to one file.
+**Browser storage is not a backup.** It can be cleared, and Safari may delete the data of sites that were not used for some time. **Download all** in the document list saves documents, images, fonts and style settings to one file. Presets are not in it: download each one under **Style Settings** → **Presets**.
 
 ## Getting Started
 

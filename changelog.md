@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.0.0] - 2026-12-29
+
+Choose the paper, save your style as a preset, look closer at the pages, and work in dark mode. Existing documents and settings keep working, and stay on A4.
+
+### Added
+- **Paper**: A4, A5, Letter and Legal, and margins from 5 to 50 mm with the choices Normal, Narrow, Wide and Custom. New users in the United States and Canada start with Letter. You are warned if a margin is too small for a header or footer
+- **Dates**: choose the format in "Header & Footer", or write it into one place, such as `{date:DD.MM.YYYY}`. A click on a command inserts it
+- **Page Preview**: zoom from 50 to 200 %, "Fit width" and "Fit page", also with `Ctrl` and the mouse wheel or with two fingers. Jump to a page by number, with `Page Up` and `Page Down`, or with the small pages at the side
+- **Status bar**: words, characters, reading time and cursor position below the editor. Code and link addresses are not counted. With a selection, the selection is counted
+- **Presets**: "Default", "Academic", "Compact", "Print friendly" and "Worksheet", with an example before you apply one. Save your own, rename, delete, download and load them
+- **Undo**: the last 20 style changes can be taken back while the app is open
+- **No colored backgrounds**: a new switch under "Colors", to save ink
+- **Dark mode**: "System", "Light" or "Dark" in **Appearance**. The paper keeps its own colors, and can be dimmed in the preview
+
+### Changed
+- **Dates** follow the browser language. Before, they were always written as in the United States. The time is still shown with 24 hours
+- **Header**: below 1280 px wide, "Appearance", "Keyboard shortcuts" and "Print help" are in the **More** menu
+- **Print settings** also name the paper size
+
+### Fixed
+- **Keyboard and screen readers**: the editor is recognized as reachable when long lines make it scroll sideways
+
+### For the server
+- Update the nginx settings from [docs/nginx-security.conf](docs/nginx-security.conf): the new file `theme.js` must not be cached
+
 ## [0.9.3] - 2026-12-29
 
 Nothing is loaded from other websites without your permission, the app works offline, and a document looks the same on every device.

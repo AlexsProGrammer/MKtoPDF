@@ -72,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({ actions, title, status, view, on
           <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-300">
             MKtoPDF
           </span>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-accent-wash text-accent-ink">v0.9.3</span>
+          <span className="text-xs px-2 py-0.5 rounded-full bg-accent-wash text-accent-ink">v1.0.0</span>
           <div className="h-6 w-px bg-line-strong mx-1"></div>
         </div>
         {asButtons.filter((action) => action.start).map((action) => <ActionButton key={action.label} action={action} />)}
