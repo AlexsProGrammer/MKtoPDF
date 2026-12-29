@@ -196,7 +196,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
         {/* Content Area */}
         <div className="flex-1 relative min-h-0 bg-gray-200/50">
-          {rendered?.frame && <ScaledPages html={rendered.frame} pageWidthMm={paperDimensions(rendered.pageSize, rendered.orientation).width} dimmed={isRendering} />}
+          {rendered?.frame && <ScaledPages html={rendered.frame} paper={paperDimensions(rendered.pageSize, rendered.orientation)} dimmed={isRendering} />}
           {isRendering && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="flex flex-col items-center gap-4 rounded-xl bg-white/90 px-6 py-4 shadow">

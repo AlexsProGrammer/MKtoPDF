@@ -25,7 +25,9 @@ const PRINT_LAYOUT = (size: string, widthMm: number) => `
 .page-break, hr.print-page-break { break-before: auto !important; page-break-before: auto !important; }
 `;
 
-const SCREEN_LAYOUT = `
+// Pages out of view are not drawn. Set after pagination, which has to measure them.
+const SCREEN_LAYOUT = (width: number, height: number) => `
+.pagedjs_page { content-visibility: auto; contain-intrinsic-size: ${width}mm ${height}mm; }
 html { overflow: hidden; }
 body { background: #e9eaee; }
 .print-root { width: max-content; min-width: 100%; padding: 1rem; box-sizing: border-box; }
@@ -38,9 +40,10 @@ export async function buildFrameDocument({ pagesHtml, css, orientation, pageSize
   const katexCss = pagesHtml.includes('katex') ? (await import('katex/dist/katex.min.css?inline')).default : '';
   // The background comes from stored settings and must not end the style element.
   const bg = background.replace(/[<>{};]/g, '');
+  const paper = paperDimensions(pageSize, orientation);
   const layout = purpose === 'print'
-    ? `${PRINT_LAYOUT(pageSizeCss(pageSize, orientation), paperDimensions(pageSize, orientation).width)} html, body, .print-root { background: ${bg}; }`
-    : SCREEN_LAYOUT;
+    ? `${PRINT_LAYOUT(pageSizeCss(pageSize, orientation), paper.width)} html, body, .print-root { background: ${bg}; }`
+    : SCREEN_LAYOUT(paper.width, paper.height);
 
   return `<!DOCTYPE html>
 <html>

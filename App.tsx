@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Toaster } from 'sonner';
 import { EditorPane } from './components/EditorPane';
+import { EditorStatus } from './components/EditorStatus';
+import { createCursorStore } from './lib/cursorStore';
 import { PreviewPane } from './components/PreviewPane';
 import { Toolbar } from './components/Toolbar';
 import { ImageManagerModal } from './components/ImageManagerModal';
@@ -97,6 +99,9 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
   );
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const [formats, setFormats] = useState('{"block":"paragraph","inline":[],"align":null}');
+  const [cursor] = useState(createCursorStore);
+  // A new editor starts at the top.
+  useEffect(() => cursor.set({ line: 1, column: 1, from: 0, to: 0 }), [cursor, editorKey]);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   
@@ -523,8 +528,10 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
                 onEditorMount={setEditorView}
                 wordWrap={wordWrap}
                 onFormatsChange={setFormats}
+                onCursorChange={cursor.set}
               />
             </div>
+            <EditorStatus content={markdownInput} cursor={cursor} />
           </div>
 
           {/* Preview Pane Container */}

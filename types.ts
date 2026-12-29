@@ -8,6 +8,8 @@ export interface EditorProps {
   wordWrap?: boolean;
   /** Called with the formats at the cursor, as JSON. */
   onFormatsChange?: (formats: string) => void;
+  /** Called whenever the cursor or the selection moves. */
+  onCursorChange?: (cursor: { line: number; column: number; from: number; to: number }) => void;
   onEditorMount?: (view: EditorView) => void;
   /** Images that were pasted or dropped. `position` is where they were dropped. */
   onImageFiles?: (files: File[], position?: number) => void;

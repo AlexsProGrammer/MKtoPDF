@@ -38,7 +38,7 @@ const LEAVE_KEYS = EditorView.domEventObservers({
   },
 });
 
-export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange, onImageFiles }) => {
+export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange, onImageFiles, onCursorChange }) => {
   // In a ref, so that a new function does not reconfigure the editor.
   const imageFiles = useRef(onImageFiles);
   imageFiles.current = onImageFiles;
@@ -69,10 +69,14 @@ export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorM
       },
     }),
     EditorView.updateListener.of((update) => {
-      if (update.selectionSet || update.docChanged) onFormatsChange?.(JSON.stringify(activeFormats(update.state)));
+      if (!update.selectionSet && !update.docChanged) return;
+      onFormatsChange?.(JSON.stringify(activeFormats(update.state)));
+      const { from, to, head } = update.state.selection.main;
+      const line = update.state.doc.lineAt(head);
+      onCursorChange?.({ line: line.number, column: head - line.from + 1, from, to });
     }),
     ...(wordWrap ? [EditorView.lineWrapping] : []),
-  ], [wordWrap, onFormatsChange]);
+  ], [wordWrap, onFormatsChange, onCursorChange]);
 
   return (
     <div className="w-full h-full flex flex-col bg-white">
