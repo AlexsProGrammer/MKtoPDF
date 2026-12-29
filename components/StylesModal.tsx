@@ -2,11 +2,12 @@ import { BUILT_IN_FONTS } from '../lib/fonts';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { Dialog } from './ui/Dialog';
 import { Tabs, tabIds } from './ui/Tabs';
-import { X, RotateCcw, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
+import { X, RotateCcw, Undo2, Bookmark, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
 import { StyleSettings, DEFAULT_STYLE_SETTINGS, CALLOUT_TYPES, CustomFont } from '../lib/styleSettings';
 import clsx from 'clsx';
 import { evenMargins, MARGIN_PRESETS, MARGIN_RANGE, MARGIN_SIDES, PAGE_SIZES, PageSize, paperDefault } from '../lib/paper';
 import { getMargins, marginWarning } from '../lib/print/geometry';
+import { PresetsTab } from './PresetsTab';
 import { DATE_FORMATS, DATE_FORMAT_LABELS, DateFormat, formatDate } from '../lib/dates';
 
 interface StylesModalProps {
@@ -16,9 +17,11 @@ interface StylesModalProps {
     onSettingsChange: (settings: StyleSettings) => void;
     onUploadFont: (file: File) => Promise<string | null>;
     onRemoveFont: (name: string) => void;
+    onUndo: () => void;
+    canUndo: boolean;
 }
 
-type TabId = 'typography' | 'colors' | 'codeblocks' | 'callouts' | 'layout' | 'export' | 'worksheet';
+type TabId = 'typography' | 'colors' | 'codeblocks' | 'callouts' | 'layout' | 'export' | 'worksheet' | 'presets';
 
 const TABS: { id: TabId; label: string; icon: React.FC<any> }[] = [
     { id: 'typography', label: 'Typography', icon: Type },
@@ -28,6 +31,7 @@ const TABS: { id: TabId; label: string; icon: React.FC<any> }[] = [
     { id: 'layout', label: 'Layout', icon: Layout },
     { id: 'export', label: 'Header & Footer', icon: FileText },
     { id: 'worksheet', label: 'Worksheet', icon: Grid3x3 },
+    { id: 'presets', label: 'Presets', icon: Bookmark },
 ];
 
 type HeaderFooterKey = 'headerLeft' | 'headerCenter' | 'headerRight' | 'footerLeft' | 'footerCenter' | 'footerRight';
@@ -243,6 +247,7 @@ function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>
         next.tableHeaderColor = d.tableHeaderColor; next.tableStripeColor = d.tableStripeColor;
         next.tableRepeatHeader = d.tableRepeatHeader;
         next.linkColor = d.linkColor;
+        next.plainBackgrounds = d.plainBackgrounds;
     }
     if (sections.has('callouts')) {
         next.calloutTextColor = d.calloutTextColor;
@@ -388,6 +393,8 @@ export const StylesModal: React.FC<StylesModalProps> = ({
     onSettingsChange,
     onUploadFont,
     onRemoveFont,
+    onUndo,
+    canUndo,
 }) => {
     const titleId = useId();
     const tabsId = useId();
@@ -476,6 +483,17 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
+                        <button
+                            onClick={onUndo}
+                            // Not `disabled`, which would drop the focus after the last step.
+                            aria-disabled={!canUndo}
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors aria-disabled:opacity-40"
+                            title="Undo the last style change"
+                            aria-label="Undo style change"
+                        >
+                            <Undo2 size={13} />
+                            Undo
+                        </button>
                         <button
                             onClick={handleReset}
                             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 bg-white hover:bg-red-50 border border-red-200 rounded-lg transition-colors"
@@ -669,6 +687,18 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                             <div className="border-t border-gray-100 pt-4">
                                 <h3 className="text-sm font-semibold text-gray-700 mb-3">Background</h3>
                                 <div className="space-y-3">
+                                    <label className="flex items-center justify-between gap-3 p-4 bg-white border border-gray-200 rounded-2xl">
+                                        <div>
+                                            <p className="text-sm font-medium text-gray-800">No colored backgrounds</p>
+                                            <p className="text-xs text-gray-500">Leaves code, quotes, callouts, tables and marks unfilled, to save ink.</p>
+                                        </div>
+                                        <input
+                                            type="checkbox"
+                                            checked={localSettings.plainBackgrounds}
+                                            onChange={(e) => update({ plainBackgrounds: e.target.checked })}
+                                            className="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                    </label>
                                     <ColorInput
                                         label="Background"
                                         value={localSettings.backgroundColor}
@@ -979,6 +1009,10 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                 />
                             </div>
                         </div>
+                    )}
+
+                    {activeTab === 'presets' && (
+                        <PresetsTab settings={localSettings} onApply={onSettingsChange} onUndo={onUndo} />
                     )}
 
                     {activeTab === 'export' && (

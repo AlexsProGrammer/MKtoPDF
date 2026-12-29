@@ -9,6 +9,7 @@ import { ImageManagerModal } from './components/ImageManagerModal';
 import { BrokenDiagramsDialog, MissingImagesDialog, PrintHelpDialog } from './components/ExportDialogs';
 import { EditorView } from '@codemirror/view';
 import { worksheetVars } from './lib/worksheetCss';
+import { plainCss } from './lib/plainCss';
 import { useExport } from './hooks/useExport';
 import { useLazyComponent } from './hooks/useLazyComponent';
 import { preloadPrint } from './lib/lazyModules';
@@ -61,7 +62,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
   const onePaneOfSplit = isPhone && savedView === 'split';
   const viewMode = onePaneOfSplit ? phonePane : savedView;
   const setViewMode = onePaneOfSplit ? setPhonePane : setSavedView;
-  const { styleSettings, setStyleSettings, saveFailed: settingsFailed, fonts, fontRecords, uploadFont, addFonts, removeFont } = useStyleSettings();
+  const { styleSettings, setStyleSettings, saveFailed: settingsFailed, fonts, fontRecords, uploadFont, addFonts, removeFont, undo: undoStyles, canUndo: canUndoStyles } = useStyleSettings();
   const [isSyncScrollEnabled, setIsSyncScrollEnabled] = useLocalStorage<boolean>('MD_SYNC_SCROLL', true);
   const [wordWrap, setWordWrap] = useLocalStorage<boolean>('MD_WORD_WRAP', matches(PHONE));
   const [showPageBreakLines, setShowPageBreakLines] = useState(false);
@@ -75,7 +76,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
       el.id = styleId;
       document.head.appendChild(el);
     }
-    el.textContent = `:root {${worksheetVars(styleSettings)}}`;
+    el.textContent = `:root {${worksheetVars(styleSettings)}}\n${plainCss('.prose-preview.md-plain')}`;
   }, [
     styleSettings.worksheetLineHeightMm,
     styleSettings.worksheetGridSizeMm,
@@ -380,6 +381,8 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
           onSettingsChange={setStyleSettings}
           onUploadFont={uploadFont}
           onRemoveFont={removeFont}
+          onUndo={undoStyles}
+          canUndo={canUndoStyles}
         />}
         {PagePreviewModal && <PagePreviewModal
           isOpen={isPagePreviewOpen}

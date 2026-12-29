@@ -70,7 +70,7 @@ export function countText(markdown: string, from = 0, to = markdown.length): Tex
   let characters = 0;
   for (const block of visibleText(markdown, from, to)) {
     for (const part of byWord.segment(block)) if (part.isWordLike) words += 1;
-    for (const _ of byCharacter.segment(block.replace(/\n/g, ' '))) characters += 1;
+    characters += Array.from(byCharacter.segment(block.replace(/\n/g, ' '))).length;
   }
   return { words, characters, minutes: Math.ceil(words / WORDS_PER_MINUTE) };
 }

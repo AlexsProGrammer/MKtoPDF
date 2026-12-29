@@ -124,7 +124,7 @@ export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
       )}
     >
       <div
-        className="prose-preview mx-auto shadow-sm p-4 md:p-10 min-h-full rounded-lg relative"
+        className={clsx('prose-preview mx-auto shadow-sm p-4 md:p-10 min-h-full rounded-lg relative', styleSettings.plainBackgrounds && 'md-plain')}
         style={{
           ...stylesToCSSVars(styleSettings),
           ...(showPageBreakLines && {

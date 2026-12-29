@@ -65,6 +65,7 @@ export interface StyleSettings {
     // Text extras
     linkColor: string;
     calloutTextColor: string;
+    plainBackgrounds: boolean;                              // no colored backgrounds, to save ink
 
     // Callout overrides (optional per-type color overrides)
     calloutColors: Partial<Record<string, string>>;
@@ -116,6 +117,7 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     dateFormat: 'auto',
     linkColor: '',
     calloutTextColor: '#475569',
+    plainBackgrounds: false,
     customFonts: [],
     calloutColors: {},
     worksheetLineHeightMm: 7,

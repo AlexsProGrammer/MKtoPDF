@@ -2,6 +2,7 @@ import documentCss from '../../styles/document.css?inline';
 import { buildPageRules } from '../headerFooter';
 import { PAGED_TABLE_CSS } from '../pagedDocument';
 import { buildFontFaceRules, StyleSettings, stylesToCSSVars } from '../styleSettings';
+import { plainCss } from '../plainCss';
 import { worksheetVars } from '../worksheetCss';
 import { getPageGeometry, Orientation } from './geometry';
 
@@ -32,5 +33,6 @@ ${PAGED_TABLE_CSS}
   width: 100%;
   max-width: min(var(--md-max-width, 900px), var(--md-export-content-width));
 }
+${settings.plainBackgrounds ? plainCss('.pagedjs_page_content') : ''}
 `;
 }
