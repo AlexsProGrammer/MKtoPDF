@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderMathInContainer } from '../lib/markdownEngine';
 
 // Mock everything that is not JSDOM supported if needed
@@ -47,12 +47,11 @@ describe('renderMathInContainer', () => {
         expect(div).toBeTruthy();
     });
 
-    it('should handle auto-render delimiters in text', async () => {
+    it('leaves dollars in plain text alone, because the parser already found all math', () => {
         container.innerHTML = "Hello $x^2$ world";
-        await renderMathInContainer(container);
+        renderMathInContainer(container);
 
-        // Auto-render should replace $x^2$ with katex span
-        const span = container.querySelector('span.katex');
-        expect(span).toBeTruthy();
+        expect(container.querySelector('span.katex')).toBeNull();
+        expect(container.textContent).toBe('Hello $x^2$ world');
     });
 });

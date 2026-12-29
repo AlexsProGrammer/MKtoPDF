@@ -1,6 +1,12 @@
+import { escapeCssString } from './cssText';
+import { DATE_FORMATS, type DateFormat } from './dates';
+import { FONT_FAMILIES, type FontKey } from './fonts';
+import { MARGIN_RANGE, MARGIN_SIDES, PAGE_SIZES, type PageMargins, type PageSize } from './paper';
+
+/** An uploaded font. The file is in the database; `url` points to it while the app is open. */
 export interface CustomFont {
     name: string;
-    dataUrl: string;
+    url: string;
 }
 
 /**
@@ -40,6 +46,8 @@ export interface StyleSettings {
     maxContentWidth: number; // in px (600-1200)
     paragraphAlign: 'left' | 'justify';
     orientation: 'portrait' | 'landscape';
+    pageSize: PageSize;
+    margins: PageMargins | null;                            // in mm; null means automatic
 
     // Header & Footer
     headerLeft: string;
@@ -49,13 +57,15 @@ export interface StyleSettings {
     footerCenter: string;
     footerRight: string;
     headerFooterColor: string;
+    dateFormat: DateFormat;                                 // how {date} is written
 
-    // Custom uploaded fonts
+    // Custom uploaded fonts. Filled in at runtime and never stored with the settings.
     customFonts: CustomFont[];
 
     // Text extras
     linkColor: string;
     calloutTextColor: string;
+    plainBackgrounds: boolean;                              // no colored backgrounds, to save ink
 
     // Callout overrides (optional per-type color overrides)
     calloutColors: Partial<Record<string, string>>;
@@ -65,7 +75,7 @@ export interface StyleSettings {
     worksheetGridSizeMm: number;                            // grid cell size in mm
     worksheetSpaceBorder: 'none' | 'dashed' | 'solid';     // empty-space border style
     worksheetLineColor: string;                             // color for ruled lines
-    worksheetGridColor: string;                             // color for grid (Karo) lines
+    worksheetGridColor: string;                             // color for grid (graph paper) lines
     worksheetBorderColor: string;                           // color for outer border
 }
 
@@ -95,6 +105,8 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     maxContentWidth: 900,
     paragraphAlign: 'left',
     orientation: 'portrait',
+    pageSize: 'A4',
+    margins: null,
     headerLeft: '',
     headerCenter: '',
     headerRight: '',
@@ -102,8 +114,10 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     footerCenter: '',
     footerRight: '',
     headerFooterColor: '#64748b',
+    dateFormat: 'auto',
     linkColor: '',
     calloutTextColor: '#475569',
+    plainBackgrounds: false,
     customFonts: [],
     calloutColors: {},
     worksheetLineHeightMm: 7,
@@ -114,25 +128,87 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     worksheetBorderColor: '#bbbbbb',
 };
 
-const FONT_FAMILIES: Record<string, string> = {
-    sans: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif",
-    serif: "'Georgia', 'Times New Roman', serif",
-    mono: "'Fira Code', 'JetBrains Mono', ui-monospace, monospace",
-    arial: 'Arial, Helvetica, sans-serif',
-    'times-new-roman': "'Times New Roman', Times, serif",
-    'courier-new': "'Courier New', Courier, monospace",
-    verdana: 'Verdana, Geneva, sans-serif',
-};
-
 /**
  * Resolve a font key ('sans', 'serif', 'mono', or a custom font name) to a CSS font-family value.
  */
 export function resolveFontFamily(key: string, customFonts: CustomFont[] = []): string {
-    if (FONT_FAMILIES[key]) return FONT_FAMILIES[key];
+    if (Object.hasOwn(FONT_FAMILIES, key)) return FONT_FAMILIES[key as FontKey].stack;
     // Custom font — the @font-face name is the font name itself
     const custom = customFonts.find((f) => f.name === key);
-    if (custom) return `"${custom.name}", sans-serif`;
-    return FONT_FAMILIES.sans;
+    if (custom) return `"${escapeCssString(custom.name)}", sans-serif`;
+    return FONT_FAMILIES.sans.stack;
+}
+
+/** Font names are written into CSS and style attributes. */
+export function sanitizeFontName(name: string): string {
+    return name.replace(/["'\\\r\n<>]/g, '').trim();
+}
+
+// The same limits as the sliders in the style settings.
+const NUMBER_RANGES: Partial<Record<keyof StyleSettings, [number, number]>> = {
+    fontSize: [12, 24],
+    lineHeight: [1.2, 2.2],
+    maxContentWidth: [500, 1400],
+    worksheetLineHeightMm: [4, 15],
+    worksheetGridSizeMm: [3, 15],
+};
+
+const CHOICES: Partial<Record<keyof StyleSettings, string[]>> = {
+    orientation: ['portrait', 'landscape'],
+    dateFormat: [...DATE_FORMATS],
+    pageSize: [...PAGE_SIZES],
+    paragraphAlign: ['left', 'justify'],
+    worksheetSpaceBorder: ['none', 'dashed', 'solid'],
+};
+
+// Colors are written into CSS, where url(...) would load a file.
+const isColorKey = (key: string) => /(Color|Bg)$/.test(key);
+const loadsFile = (value: unknown) => typeof value === 'string' && /url\s*\(|image-set|\\/i.test(value);
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function loadMargins(value: unknown): PageMargins | null {
+    if (!isObject(value) || !MARGIN_SIDES.every((side) => Number.isFinite(value[side]))) return null;
+    const [min, max] = MARGIN_RANGE;
+    return Object.fromEntries(MARGIN_SIDES.map((side) => [side, Math.min(max, Math.max(min, value[side] as number))])) as unknown as PageMargins;
+}
+
+/**
+ * Turn whatever was stored into complete, usable settings.
+ * `fallback` replaces defaults for values that are not stored.
+ */
+export function loadStyleSettings(raw: unknown, fallback: Partial<StyleSettings> = {}): StyleSettings {
+    const result: any = { ...DEFAULT_STYLE_SETTINGS, ...fallback, customFonts: [], calloutColors: {} };
+    if (!isObject(raw)) return result;
+
+    for (const key of Object.keys(DEFAULT_STYLE_SETTINGS) as (keyof StyleSettings)[]) {
+        const value = raw[key];
+        if (key === 'customFonts') continue;
+        if (key === 'margins') {
+            result[key] = loadMargins(value);
+            continue;
+        }
+        if (key === 'calloutColors') {
+            if (isObject(value)) {
+                result[key] = Object.fromEntries(Object.entries(value).filter(([, color]) => typeof color === 'string' && !loadsFile(color)));
+            }
+            continue;
+        }
+        if (typeof value !== typeof DEFAULT_STYLE_SETTINGS[key]) continue;
+        if (isColorKey(key) && loadsFile(value)) continue;
+        if (CHOICES[key] && !CHOICES[key]!.includes(value as string)) continue;
+        const range = NUMBER_RANGES[key];
+        if (range) {
+            if (!Number.isFinite(value)) continue;
+            result[key] = Math.min(range[1], Math.max(range[0], value as number));
+        } else {
+            result[key] = value;
+        }
+    }
+    result.fontFamily = sanitizeFontName(result.fontFamily);
+    result.headingFontFamily = sanitizeFontName(result.headingFontFamily);
+    return result;
 }
 
 /**
@@ -143,7 +219,7 @@ export function buildFontFaceRules(customFonts: CustomFont[] | undefined): strin
     return customFonts
         .map(
             (f) =>
-                `@font-face { font-family: "${f.name}"; src: url("${f.dataUrl}"); font-weight: normal; font-style: normal; }`
+                `@font-face { font-family: "${escapeCssString(f.name)}"; src: url("${escapeCssString(f.url)}"); font-weight: normal; font-style: normal; }`
         )
         .join('\n');
 }
@@ -157,19 +233,19 @@ export function stylesToCSSVars(settings: StyleSettings): Record<string, string>
         '--md-heading-font-family': resolveFontFamily(settings.headingFontFamily, settings.customFonts),
         '--md-font-size': `${settings.fontSize}px`,
         '--md-line-height': `${settings.lineHeight}`,
-        '--md-accent-color': settings.accentColor,
-        '--md-heading-color': settings.headingColor,
-        '--md-h1-color': settings.h1Color || settings.headingColor,
-        '--md-h2-color': settings.h2Color || settings.headingColor,
-        '--md-h3-color': settings.h3Color || settings.headingColor,
-        '--md-h4-color': settings.h4Color || settings.headingColor,
-        '--md-text-color': settings.textColor,
-        '--md-p-color': settings.paragraphColor || settings.textColor,
-        '--md-bg-color': settings.backgroundColor,
-        '--md-code-bg': settings.codeBgColor,
+        '--md-accent-color': settings.accentColor || '#4f46e5',
+        '--md-heading-color': settings.headingColor || '#1e293b',
+        '--md-h1-color': settings.h1Color || settings.headingColor || '#1e293b',
+        '--md-h2-color': settings.h2Color || settings.headingColor || '#1e293b',
+        '--md-h3-color': settings.h3Color || settings.headingColor || '#1e293b',
+        '--md-h4-color': settings.h4Color || settings.headingColor || '#1e293b',
+        '--md-text-color': settings.textColor || '#334155',
+        '--md-p-color': settings.paragraphColor || settings.textColor || '#334155',
+        '--md-bg-color': settings.backgroundColor || '#ffffff',
+        '--md-code-bg': settings.codeBgColor || '#f6f8fa',
         '--md-code-color': settings.codeTextColor || 'inherit',
         '--md-code-white-space': settings.codeBlockWrap ? 'pre-wrap' : 'pre',
-        '--md-link-color': settings.linkColor || settings.accentColor,
+        '--md-link-color': settings.linkColor || settings.accentColor || '#4f46e5',
         '--md-callout-text-color': settings.calloutTextColor || '#475569',
         '--md-table-border': settings.tableBorderColor || '#e2e8f0',
         '--md-table-header-bg': settings.tableHeaderBg || '#f1f5f9',
@@ -177,14 +253,6 @@ export function stylesToCSSVars(settings: StyleSettings): Record<string, string>
         '--md-table-stripe-bg': settings.tableStripeColor || '#fafbfc',
         '--md-max-width': `${settings.maxContentWidth}px`,
         '--md-p-align': settings.paragraphAlign,
-        '--md-header-footer-color': settings.headerFooterColor || '#64748b',
-        // Header & Footer content
-        '--md-header-left': `"${settings.headerLeft}"`,
-        '--md-header-center': `"${settings.headerCenter}"`,
-        '--md-header-right': `"${settings.headerRight}"`,
-        '--md-footer-left': `"${settings.footerLeft}"`,
-        '--md-footer-center': `"${settings.footerCenter}"`,
-        '--md-footer-right': `"${settings.footerRight}"`,
     };
 }
 

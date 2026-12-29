@@ -1,15 +1,17 @@
+import type { EditorView } from '@codemirror/view';
+
 export type ViewMode = 'split' | 'editor' | 'preview';
 
 export interface EditorProps {
   content: string;
   onChange: (value: string) => void;
   wordWrap?: boolean;
-  // Using any here to avoid dragging in CodeMirror types into the global definition file for now,
-  // which can cause issues with certain bundlers if not carefully managed.
-  // In a stricter setup, this would be `EditorView`.
-  onEditorMount?: (view: any) => void;
-}
-
-export interface PreviewProps {
-  htmlContent: string;
+  dark?: boolean;
+  /** Called with the formats at the cursor, as JSON. */
+  onFormatsChange?: (formats: string) => void;
+  /** Called whenever the cursor or the selection moves. */
+  onCursorChange?: (cursor: { line: number; column: number; from: number; to: number }) => void;
+  onEditorMount?: (view: EditorView) => void;
+  /** Images that were pasted or dropped. `position` is where they were dropped. */
+  onImageFiles?: (files: File[], position?: number) => void;
 }

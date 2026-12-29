@@ -1,129 +1,73 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Toaster } from 'sonner';
 import { EditorPane } from './components/EditorPane';
+import { EditorStatus } from './components/EditorStatus';
+import { createCursorStore } from './lib/cursorStore';
 import { PreviewPane } from './components/PreviewPane';
 import { Toolbar } from './components/Toolbar';
-import { StylesModal } from './components/StylesModal';
-import { PagePreviewModal } from './components/PagePreviewModal';
 import { ImageManagerModal } from './components/ImageManagerModal';
+import { BrokenDiagramsDialog, MissingImagesDialog, PrintHelpDialog } from './components/ExportDialogs';
 import { EditorView } from '@codemirror/view';
-import { sanitizeHtml } from './lib/markdownEngine';
-import { preprocessMarkdown } from './lib/markdownPreprocess';
-import { parseMarkdown } from './lib/markdownParser';
+import { worksheetVars } from './lib/worksheetCss';
+import { plainCss } from './lib/plainCss';
 import { useExport } from './hooks/useExport';
+import { useLazyComponent } from './hooks/useLazyComponent';
+import { preloadPrint } from './lib/lazyModules';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useImages } from './hooks/useImages';
+import { useStyleSettings } from './hooks/useStyleSettings';
+import { useMarkdownPreview } from './hooks/useMarkdownPreview';
+import { SaveStatus } from './components/SaveStatus';
+import { AppearanceDialog } from './components/AppearanceDialog';
+import { useTheme } from './hooks/useTheme';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { RemoteImagesBar, RemoteImagesDialog } from './components/RemoteImages';
+import { useRemoteImages } from './hooks/useRemoteImages';
 import { ViewMode } from './types';
-import { StyleSettings, DEFAULT_STYLE_SETTINGS, buildFontFaceRules, CustomFont } from './lib/styleSettings';
-import { Printer, Save, RefreshCw, Palette, Edit2, Link as LinkIcon, Unlink, FileText, Ruler } from 'lucide-react';
+import { HelpCircle, Keyboard, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, SunMoon, FolderOpen, Download, ShieldCheck } from 'lucide-react';
+import { Header, type HeaderAction } from './components/Header';
+import { Dialog } from './components/ui/Dialog';
+import { matches, PHONE, useMediaQuery } from './hooks/useMediaQuery';
 import clsx from 'clsx';
-import { ErrorBoundary } from './components/ErrorBoundary';
 import { toast } from 'sonner';
-import {
-  SessionImageAsset,
-  createSessionImageAsset,
-  createSessionImageAssetWithId,
-  validateImageFile,
-  buildInternalImageUrl,
-  restoreImagesFromStorage,
-  serializeImagesForStorage,
-} from './lib/sessionImages';
+import { buildInternalImageUrl, extractMkimgIds, imageAltText, SUPPORTED_IMAGE_MIME_TYPES } from './lib/sessionImages';
+import { ConflictDialog } from './components/ConflictDialog';
+import { DocumentPanel } from './components/DocumentPanel';
+import { DocumentTitle } from './components/DocumentTitle';
+import { useDocuments } from './hooks/useDocuments';
+import { useDocumentFiles } from './hooks/useDocumentFiles';
+import { isModalOpen, useFileDrop } from './hooks/useFileDrop';
+import { DOCUMENT_EXTENSIONS } from './lib/documents/files';
+import { EXAMPLE_DOCUMENT } from './lib/documents/example';
+import type { Workspace } from './lib/documents/workspace';
+import { listDocuments } from './lib/storage/documents';
+import { isMac, tooltip } from './lib/shortcuts';
+import { newId } from './lib/newId';
 
-const DEFAULT_MARKDOWN = `# Welcome to MKtoPDF
+const imageMarkdown = (images: { id: string; name: string }[]) =>
+  images.map(({ id, name }) => `![${imageAltText(name)}](${buildInternalImageUrl(id)})`).join('\n');
 
-This is **Phase 6**: **Obsidian Features & Styling**.
+const loadStylesModal = () => import('./components/StylesModal').then((m) => m.StylesModal);
+const loadPagePreview = () => import('./components/PagePreviewModal').then((m) => m.PagePreviewModal);
 
-## ✨ New Features
-
-### Obsidian Callouts
-Use \`> [!type] Title\` syntax for beautiful callout blocks:
-
-> [!note] Note
-> This is a note callout with useful information.
-
-> [!tip] Pro Tip
-> You can use **bold**, *italic*, and \`code\` inside callouts!
-
-> [!warning] Be Careful
-> This is a warning. Pay attention to this.
-
-> [!danger] Red Flags
-> * Outliers distort Pearson extremely!
-> * $r=0$ only means "no *linear* relationship"
-
-> [!success] All Tests Passing
-> The application is fully functional.
-
-> [!example] Example
-> Here's how you use a code block inside a callout.
-
-> [!question] FAQ
-> How do I use callouts? Just start a blockquote with \`[!type]\`!
-
-### Highlight Syntax
-Use ==double equals== to highlight text.
-
-### Math & Diagrams
-$$
-\\sum_{i=0}^n i^2 = \\frac{(n^2+n)(2n+1)}{6}
-$$
-
-\`\`\`mermaid
-graph TD
-    A[Markdown] -->|Worker| B(HTML)
-    B -->|DOM| C{Preview}
-    C -->|Print| D[PDF]
-    
-    style A fill:#f9f,stroke:#333,stroke-width:2px
-    style D fill:#69f,stroke:#333,stroke-width:2px
-\`\`\`
-
-### Task Lists
-- [x] Mermaid diagrams
-- [x] KaTeX math
-- [x] Obsidian callouts
-- [x] Style customization
-- [ ] More features coming soon!
-
----
-
-### Tables
-| Feature | Status | Notes |
-|---------|--------|-------|
-| Callouts | ✅ Done | 12+ types |
-| Highlights | ✅ Done | ==like this== |
-| Style Modal | ✅ Done | Click the palette icon |
-`;
-
-const DEBOUNCE_MS = 300;
-const IMAGE_STORAGE_KEY = 'MD_SESSION_IMAGES';
-
-const App: React.FC = () => {
-  // Persistence using localStorage
-  const [markdownInput, setMarkdownInput] = useLocalStorage<string>('MD_DRAFT_BUFFER', DEFAULT_MARKDOWN);
-  const [viewMode, setViewMode] = useLocalStorage<ViewMode>('MD_VIEW_MODE', 'split');
-  const [storedStyleSettings, setStyleSettings] = useLocalStorage<StyleSettings>('MD_STYLE_SETTINGS', DEFAULT_STYLE_SETTINGS);
-  // Merge with defaults so that settings saved before new fields were added always have them
-  const styleSettings = useMemo<StyleSettings>(
-    () => ({ ...DEFAULT_STYLE_SETTINGS, ...storedStyleSettings }),
-    [storedStyleSettings]
-  );
-  const [documentTitle, setDocumentTitle] = useLocalStorage<string>('MD_DOC_TITLE', 'Untitled Document');
+const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
+  const documents = useDocuments(workspace);
+  const { active, setContent } = documents;
+  const markdownInput = active.content;
+  const documentTitle = active.title;
+  // A new key gives a new editor, so that undo never crosses documents.
+  const editorKey = `${documents.activeId}:${documents.revision}`;
+  const [savedView, setSavedView] = useLocalStorage<ViewMode>('MD_VIEW_MODE', 'split');
+  // A phone has no room for two panes. The saved split view stays, for when the window is wider.
+  const isPhone = useMediaQuery(PHONE);
+  const [phonePane, setPhonePane] = useState<ViewMode>('editor');
+  const onePaneOfSplit = isPhone && savedView === 'split';
+  const viewMode = onePaneOfSplit ? phonePane : savedView;
+  const setViewMode = onePaneOfSplit ? setPhonePane : setSavedView;
+  const { styleSettings, setStyleSettings, saveFailed: settingsFailed, fonts, fontRecords, uploadFont, addFonts, removeFont, undo: undoStyles, canUndo: canUndoStyles } = useStyleSettings();
   const [isSyncScrollEnabled, setIsSyncScrollEnabled] = useLocalStorage<boolean>('MD_SYNC_SCROLL', true);
-  const [wordWrap, setWordWrap] = useLocalStorage<boolean>('MD_WORD_WRAP', false);
+  const [wordWrap, setWordWrap] = useLocalStorage<boolean>('MD_WORD_WRAP', matches(PHONE));
   const [showPageBreakLines, setShowPageBreakLines] = useState(false);
-
-  // Inject custom @font-face rules into the document so custom fonts work in the live preview
-  useEffect(() => {
-    const styleId = 'mktopdf-custom-font-faces';
-    let el = document.getElementById(styleId) as HTMLStyleElement | null;
-    const rules = buildFontFaceRules(styleSettings.customFonts ?? []);
-    if (!el) {
-      el = document.createElement('style');
-      el.id = styleId;
-      document.head.appendChild(el);
-    }
-    el.textContent = rules;
-  }, [styleSettings.customFonts]);
 
   // Inject worksheet CSS custom properties for the live preview
   useEffect(() => {
@@ -134,17 +78,7 @@ const App: React.FC = () => {
       el.id = styleId;
       document.head.appendChild(el);
     }
-    el.textContent = [
-      ':root {',
-      `  --ws-line-height: ${styleSettings.worksheetLineHeightMm ?? 7}mm;`,
-      `  --ws-grid-size: ${styleSettings.worksheetGridSizeMm ?? 5}mm;`,
-      `  --ws-line-color: ${styleSettings.worksheetLineColor || '#aaaaaa'};`,
-      `  --ws-grid-color: ${styleSettings.worksheetGridColor || '#cccccc'};`,
-      `  --ws-border-color: ${styleSettings.worksheetBorderColor || '#bbbbbb'};`,
-      `  --ws-space-border-style: ${styleSettings.worksheetSpaceBorder || 'dashed'};`,
-      '}',
-      '.md-ws-space, .md-ws-lines, .md-ws-grid { display: block; break-inside: avoid; page-break-inside: avoid; }',
-    ].join('\n');
+    el.textContent = `:root {${worksheetVars(styleSettings)}}\n${plainCss('.prose-preview.md-plain')}`;
   }, [
     styleSettings.worksheetLineHeightMm,
     styleSettings.worksheetGridSizeMm,
@@ -154,23 +88,43 @@ const App: React.FC = () => {
     styleSettings.worksheetSpaceBorder,
   ]);
 
-  const [htmlOutput, setHtmlOutput] = useState<string>('');
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const remoteImages = useRemoteImages(documents.persistent);
+  const {
+    html: htmlOutput, blocks: htmlBlocks, hasRemote, documentId: previewDocumentId,
+    isProcessing, previewFailed, reportRenderTime,
+  } = useMarkdownPreview(markdownInput, documents.activeId, remoteImages.isBlocked);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  // The pages counted by Page Preview, which stay true until the document or its style changes.
+  const [counted, setCounted] = useState<{ count: number; html: string; settings: object } | null>(null);
+  const reportPageCount = useCallback(
+    (count: number, html: string, settings: object) => setCounted({ count, html, settings }),
+    []
+  );
   const [editorView, setEditorView] = useState<EditorView | null>(null);
+  const [formats, setFormats] = useState('{"block":"paragraph","inline":[],"align":null}');
+  const [cursor] = useState(createCursorStore);
+  // A new editor starts at the top.
+  useEffect(() => cursor.set({ line: 1, column: 1, from: 0, to: 0 }), [cursor, editorKey]);
+  const appearance = useTheme();
+  const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   
   // Modal states
   const [isStylesOpen, setIsStylesOpen] = useState(false);
   const [isPagePreviewOpen, setIsPagePreviewOpen] = useState(false);
   const [isImageManagerOpen, setIsImageManagerOpen] = useState(false);
-  const [sessionImages, setSessionImages] = useState<SessionImageAsset[]>([]);
-  const sessionImagesRef = useRef<SessionImageAsset[]>([]);
+  const StylesModal = useLazyComponent(loadStylesModal, isStylesOpen, setIsStylesOpen, 'Style settings');
+  const PagePreviewModal = useLazyComponent(loadPagePreview, isPagePreviewOpen, setIsPagePreviewOpen, 'Page Preview');
+  const { images, imageSources, records: imageRecords, persistent: imagesPersistent, uploadImages, addImages, restoreImage, deleteImage, removeImages } = useImages();
   
-  // Title editing state
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const titleInputRef = useRef<HTMLInputElement>(null);
-
-  const { printPdf, isExporting } = useExport();
+  const [isPrintHelpHidden, setIsPrintHelpHidden] = useLocalStorage<boolean>('MD_PRINT_HELP_HIDDEN', false);
+  const [isPrintHelpOpen, setIsPrintHelpOpen] = useState(false);
+  const openImageManager = useCallback(() => setIsImageManagerOpen(true), []);
+  const { printPdf, isExporting, prompt: exportPrompt } = useExport({
+    needsPrintHelp: !isPrintHelpHidden,
+    onOpenImages: openImageManager,
+  });
 
   // Scroll Sync Refs
   //
@@ -247,110 +201,50 @@ const App: React.FC = () => {
     };
   }, [isSyncScrollEnabled, viewMode, editorView]);
 
-  // Worker and fallback references
-  const workerRef = useRef<Worker | null>(null);
-  const usingFallback = useRef<boolean>(false);
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Main-thread fallback for when worker can't be used
-  const processOnMainThread = useCallback(async (content: string) => {
-    try {
-      setIsProcessing(true);
-      const preprocessed = preprocessMarkdown(content);
-      const rawHtml = await parseMarkdown(preprocessed);
-      const cleanHtml = sanitizeHtml(rawHtml);
-      setHtmlOutput(cleanHtml);
-    } catch (error) {
-      console.error("Main thread parsing error:", error);
-    } finally {
-      setIsProcessing(false);
-    }
-  }, []);
-
-  // Initialize Worker on mount
-  useEffect(() => {
-    try {
-      // Vite-compliant worker initialization
-      workerRef.current = new Worker(
-        new URL('./workers/markdown.worker.ts', import.meta.url),
-        { type: 'module' }
-      );
-
-      workerRef.current.onmessage = (e) => {
-        const { type, html, message } = e.data;
-        if (type === 'success') {
-          const cleanHtml = sanitizeHtml(html);
-          setHtmlOutput(cleanHtml);
-          setIsProcessing(false);
-        } else if (type === 'error') {
-          console.error("Worker error:", message);
-          setIsProcessing(false);
-        }
-      };
-
-      workerRef.current.onerror = (e) => {
-        console.error("Worker runtime error:", e);
-        // Fallback to main thread if worker fails at runtime
-        usingFallback.current = true;
-        processOnMainThread(markdownInput);
-      };
-
-      // Initial process
-      setIsProcessing(true);
-      workerRef.current.postMessage(markdownInput);
-    } catch (err) {
-      console.warn("Failed to initialize worker, using main-thread fallback:", err);
-      usingFallback.current = true;
-      processOnMainThread(markdownInput);
-    }
-
-    return () => {
-      workerRef.current?.terminate();
-      if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    };
-  }, []); // Run once
-
-  // Send updates to worker (debounced) when input changes
-  useEffect(() => {
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-    }
-
-    debounceTimer.current = setTimeout(() => {
-      if (usingFallback.current) {
-        processOnMainThread(markdownInput);
-      } else if (workerRef.current) {
-        setIsProcessing(true);
-        workerRef.current.postMessage(markdownInput);
-      }
-    }, DEBOUNCE_MS);
-
-    return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    };
-  }, [markdownInput, processOnMainThread]);
-
   const orientation = styleSettings.orientation ?? 'portrait';
 
-  // Inject @page size rule so the browser's native Ctrl+P print dialog
-  // respects the currently selected orientation.
+  const [isDocumentListOpen, setIsDocumentListOpen] = useLocalStorage<boolean>('MD_DOCUMENT_LIST', false);
+  const { openFiles, save, downloadAll, restoreBackup } = useDocumentFiles({
+    workspace, images: imageRecords, addImages, fonts: fontRecords, addFonts,
+    settings: styleSettings, setSettings: setStyleSettings,
+  });
+  // On a phone the list covers the page, so it starts closed and closes after a choice.
+  const [isPhoneListOpen, setIsPhoneListOpen] = useState(false);
+  const isListOpen = isPhone ? isPhoneListOpen : isDocumentListOpen;
+  const setListOpen = isPhone ? setIsPhoneListOpen : setIsDocumentListOpen;
+  const thenCloseList = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
+    action(...args);
+    setIsPhoneListOpen(false);
+  };
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const openFileDialog = () => fileInputRef.current?.click();
+
+  // Another document starts at its top.
   useEffect(() => {
-    const styleId = 'mktopdf-print-orientation';
-    let el = document.getElementById(styleId) as HTMLStyleElement | null;
-    if (!el) {
-      el = document.createElement('style');
-      el.id = styleId;
-      document.head.appendChild(el);
+    previewRef.current?.scrollTo({ top: 0 });
+  }, [documents.activeId]);
+
+  // Counted over all documents, also deleted ones that can still be restored.
+  const imageUsage: Record<string, number> = {};
+  if (isImageManagerOpen) {
+    for (const doc of workspace.allDocuments()) {
+      for (const id of extractMkimgIds(doc.content)) imageUsage[id] = (imageUsage[id] ?? 0) + 1;
     }
-    el.textContent = `@media print { @page { size: A4 ${orientation}; } }`;
-  }, [orientation]);
+  }
+  const removeUnusedImages = async (ids: string[]) => {
+    // Read after the latest changes are in, and with what other tabs have saved.
+    await workspace.flush();
+    const used = new Set<string>();
+    const stored = await listDocuments().catch(() => null);
+    if (!stored) return void toast.error('The documents could not be checked, so no image was removed.');
+    for (const doc of [...stored, ...workspace.allDocuments()]) {
+      for (const id of extractMkimgIds(doc.content)) used.add(id);
+    }
+    await removeImages(ids.filter((id) => !used.has(id)));
+  };
 
-  const sessionImageMap = useMemo(
-    () => Object.fromEntries(sessionImages.map((img) => [img.id, img.objectUrl])),
-    [sessionImages]
-  );
-
-  const insertImageMarkdown = useCallback((imageId: string, imageName?: string) => {
+  const insertImages = useCallback((inserted: { id: string; name: string }[]) => {
+    if (!inserted.length) return;
     if (!editorView) {
       toast.info('Image uploaded. Open editor to insert markdown.');
       return;
@@ -358,330 +252,319 @@ const App: React.FC = () => {
 
     const state = editorView.state;
     const selection = state.selection.main;
-    const safeName = imageName?.replace(/\.[^/.]+$/, '') || 'alt text';
-    const insert = `![${safeName}](${buildInternalImageUrl(imageId)})`;
+    const insert = imageMarkdown(inserted);
 
     editorView.dispatch(state.update({
       changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + 2, head: selection.from + 2 + safeName.length },
+      selection: { anchor: selection.from + 2, head: selection.from + 2 + imageAltText(inserted[0].name).length },
     }));
-    editorView.focus();
+    // Not out of the image window, which stays open.
+    if (!isModalOpen()) editorView.focus();
   }, [editorView]);
 
-  const handleUploadFile = useCallback(async (file: File): Promise<SessionImageAsset | null> => {
-    const validationError = validateImageFile(file);
-    if (validationError) {
-      toast.error(validationError);
-      return null;
-    }
+  const handleUploadFiles = useCallback(
+    async (files: File[]) => insertImages(await uploadImages(files)),
+    [uploadImages, insertImages]
+  );
 
-    const asset = await createSessionImageAsset(file);
-    setSessionImages((current) => [asset, ...current]);
-    insertImageMarkdown(asset.id, asset.name);
-    toast.success(`Uploaded ${file.name}`);
-    return asset;
-  }, [insertImageMarkdown]);
-
-  const handleDeleteImage = useCallback((imageId: string) => {
-    setSessionImages((current) => {
-      const match = current.find((img) => img.id === imageId);
-      if (match && match.objectUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(match.objectUrl);
-      }
-      return current.filter((img) => img.id !== imageId);
+  /** Pasted and dropped images. Typing can continue while they are saved. */
+  const uploadAndInsert = useCallback(async (files: File[], position?: number) => {
+    if (!editorView) return void uploadImages(files);
+    const documentId = workspace.getSnapshot().activeId;
+    const placeholder = `![Uploading...](#upload-${newId()})`;
+    const { from, to } = position === undefined ? editorView.state.selection.main : { from: position, to: position };
+    editorView.dispatch({
+      changes: { from, to, insert: placeholder },
+      selection: { anchor: from + placeholder.length },
+      userEvent: 'input.paste',
     });
-    toast.success('Image removed from session');
-  }, []);
 
-  const handleRestoreImage = useCallback(async (id: string, file: File) => {
-    const validationError = validateImageFile(file);
-    if (validationError) { toast.error(validationError); return; }
-    const asset = await createSessionImageAssetWithId(id, file);
-    setSessionImages((current) => [
-      asset,
-      ...current.filter((img) => img.id !== id),
-    ]);
-    toast.success(`Restored "${file.name}"`);
-  }, []);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(IMAGE_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      setSessionImages(restoreImagesFromStorage(parsed));
-    } catch (error) {
-      console.warn('Failed to restore stored images:', error);
+    const insert = imageMarkdown(await uploadImages(files));
+    // The editor is gone if another document was opened in the meantime.
+    if (!editorView.dom.isConnected) {
+      return workspace.updateContent(documentId, (content) => content.replace(placeholder, () => insert));
     }
-  }, []);
+    const at = editorView.state.doc.toString().indexOf(placeholder);
+    if (at >= 0) editorView.dispatch({ changes: { from: at, to: at + placeholder.length, insert } });
+  }, [editorView, uploadImages, workspace]);
 
-  useEffect(() => {
-    try {
-      const serialized = serializeImagesForStorage(sessionImages);
-      window.localStorage.setItem(IMAGE_STORAGE_KEY, JSON.stringify(serialized));
-    } catch (error) {
-      console.warn('Failed to persist images:', error);
-    }
-  }, [sessionImages]);
+  const isDraggingFiles = useFileDrop(
+    (file) => DOCUMENT_EXTENSIONS.test(file.name),
+    (files) => {
+      const pictures = files.filter((file) => SUPPORTED_IMAGE_MIME_TYPES.has(file.type));
+      const others = files.filter((file) => !pictures.includes(file));
+      if (others.length) void openFiles(others);
+      if (!pictures.length) return;
+      if (viewMode === 'preview') toast.info('Show the editor to insert images.');
+      else void uploadAndInsert(pictures);
+    },
+  );
 
-  useEffect(() => {
-    sessionImagesRef.current = sessionImages;
-  }, [sessionImages]);
-
-  useEffect(() => {
-    return () => {
-      sessionImagesRef.current.forEach((img) => {
-        if (img.objectUrl.startsWith('blob:')) {
-          URL.revokeObjectURL(img.objectUrl);
-        }
-      });
-    };
-  }, []);
+  const toggleWordWrap = useCallback(() => setWordWrap((v) => !v), [setWordWrap]);
 
   const handleExport = () => {
     // OLD BUGGY WAY: reading innerHTML from the DOM (which is already processed) causing double-processing
     // NEW FIX: use the raw sanitized HTML from the worker
-    printPdf(htmlOutput, orientation, styleSettings, documentTitle, sessionImageMap);
+    printPdf(htmlOutput, orientation, styleSettings, documentTitle, imageSources);
   };
 
-  const handleReset = () => {
-    if (confirm("Are you sure you want to reset the document? This cannot be undone.")) {
-      setMarkdownInput(DEFAULT_MARKDOWN);
-    }
-  };
+  const setOrientation = useCallback(
+    (value: 'portrait' | 'landscape') => setStyleSettings((prev) => ({ ...prev, orientation: value })),
+    [setStyleSettings]
+  );
 
-  // Title edit handling
+  // Ctrl+P, Ctrl+S and Ctrl+O (Cmd on a Mac) work wherever the focus is, but not in a dialog.
+  const shortcuts = useRef<Record<string, () => void>>({});
+  shortcuts.current = { p: handleExport, s: () => void save(documents.activeId), o: openFileDialog };
   useEffect(() => {
-    if (isEditingTitle && titleInputRef.current) {
-      titleInputRef.current.focus();
-    }
-  }, [isEditingTitle]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (!Object.hasOwn(shortcuts.current, key) || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+      // The browser would print or save the app itself.
+      e.preventDefault();
+      // Page Preview is the one window from which exporting makes sense.
+      const blocked = isModalOpen() && !(key === 'p' && document.querySelector('[data-allows-export]'));
+      if (!e.repeat && !blocked) shortcuts.current[key]();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
-  const handleTitleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsEditingTitle(false);
-  };
+  const actions: HeaderAction[] = [
+    { label: 'Documents', icon: PanelLeft, onClick: () => setListOpen(!isListOpen), pressed: isListOpen, main: true, start: true },
+    ...(viewMode === 'split' ? [{
+      label: 'Sync scroll',
+      title: isSyncScrollEnabled ? 'Sync Scroll On' : 'Sync Scroll Off',
+      icon: isSyncScrollEnabled ? LinkIcon : Unlink,
+      onClick: () => setIsSyncScrollEnabled(!isSyncScrollEnabled),
+      pressed: isSyncScrollEnabled,
+    }] : []),
+    {
+      label: 'Page break lines',
+      title: showPageBreakLines ? 'Hide Page Break Lines' : 'Show Page Break Lines',
+      icon: Ruler,
+      onClick: () => setShowPageBreakLines(!showPageBreakLines),
+      pressed: showPageBreakLines,
+    },
+    { label: 'Page Preview', icon: FileText, onClick: () => setIsPagePreviewOpen(true), onPointerEnter: preloadPrint, main: true },
+    { label: 'Style Settings', icon: Palette, onClick: () => setIsStylesOpen(true), main: true },
+    { label: 'Open file', title: tooltip('Open file', 'open'), icon: FolderOpen, onClick: openFileDialog },
+    { label: 'Save file', title: tooltip('Save file', 'save'), icon: Download, onClick: () => void save(documents.activeId) },
+    { label: 'Remote images', icon: ShieldCheck, onClick: () => setIsPrivacyOpen(true) },
+    { label: 'Appearance', icon: SunMoon, onClick: () => setIsAppearanceOpen(true), rare: true },
+    { label: 'Keyboard shortcuts', icon: Keyboard, onClick: () => setIsShortcutsOpen(true), rare: true },
+    { label: 'Print help', icon: HelpCircle, onClick: () => setIsPrintHelpOpen(true), rare: true },
+  ];
+
+  const documentPanel = (
+    <DocumentPanel
+      documents={documents.docs}
+      activeId={documents.activeId}
+      onOpen={thenCloseList(documents.open)}
+      onCreate={thenCloseList(() => documents.create())}
+      onOpenExample={thenCloseList(() => documents.create({ title: 'Example', content: EXAMPLE_DOCUMENT }))}
+      onOpenFile={thenCloseList(openFileDialog)}
+      onRename={documents.rename}
+      onDuplicate={documents.duplicate}
+      onDownload={save}
+      onDelete={documents.remove}
+      onDownloadAll={downloadAll}
+      onRestoreBackup={restoreBackup}
+      onClose={() => setListOpen(false)}
+    />
+  );
 
   return (
-    <ErrorBoundary>
-      <div className="h-screen w-screen flex flex-col bg-gray-50 text-gray-900 font-sans overflow-hidden">
-        <Toaster position="bottom-right" richColors />
+      <div className="h-dvh w-full flex flex-col bg-canvas text-ink font-sans overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        <Toaster position="bottom-right" richColors theme={appearance.isDark ? 'dark' : 'light'} />
         
         {/* Modals */}
-        <StylesModal
+        {StylesModal && <StylesModal
           isOpen={isStylesOpen}
           onClose={() => setIsStylesOpen(false)}
           settings={styleSettings}
           onSettingsChange={setStyleSettings}
-        />
-        <PagePreviewModal 
+          onUploadFont={uploadFont}
+          onRemoveFont={removeFont}
+          onUndo={undoStyles}
+          canUndo={canUndoStyles}
+        />}
+        {PagePreviewModal && <PagePreviewModal
           isOpen={isPagePreviewOpen}
           onClose={() => setIsPagePreviewOpen(false)}
+          onExport={handleExport}
+          isExporting={isExporting}
           htmlContent={htmlOutput}
-          initialOrientation={orientation}
+          orientation={orientation}
+          onOrientationChange={setOrientation}
           styleSettings={styleSettings}
-          imageSources={sessionImageMap}
+          imageSources={imageSources}
           docTitle={documentTitle}
-        />
+          onPageCount={reportPageCount}
+        />}
         <ImageManagerModal
           isOpen={isImageManagerOpen}
           onClose={() => setIsImageManagerOpen(false)}
-          images={sessionImages}
-          onUploadFile={handleUploadFile}
-          onInsertImage={insertImageMarkdown}
-          onDeleteImage={handleDeleteImage}
+          images={images}
+          persistent={imagesPersistent}
+          onUploadFiles={handleUploadFiles}
+          onInsertImage={(id, name) => insertImages([{ id, name: name ?? '' }])}
+          onDeleteImage={deleteImage}
           markdownContent={markdownInput}
-          onRestoreImage={handleRestoreImage}
+          onRestoreImage={restoreImage}
+          usage={imageUsage}
+          onRemoveUnused={documents.persistent && imagesPersistent ? removeUnusedImages : undefined}
         />
 
-        {/* Header */}
-        <header className="h-14 bg-white border-b border-gray-200 flex items-center px-4 justify-between shadow-sm z-10 flex-shrink-0">
-          <div className="flex items-center gap-2 max-w-[40%]">
-            <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 flex-shrink-0">
-              MKtoPDF
-            </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 flex-shrink-0">v0.7.0</span>
-            
-            <div className="h-6 w-px bg-gray-300 mx-2 flex-shrink-0"></div>
-            
-            {/* Editable Title */}
-            {isEditingTitle ? (
-              <form onSubmit={handleTitleSubmit} className="flex-1 min-w-0">
-                <input
-                  ref={titleInputRef}
-                  type="text"
-                  value={documentTitle}
-                  onChange={(e) => setDocumentTitle(e.target.value)}
-                  onBlur={() => setIsEditingTitle(false)}
-                  className="w-full px-2 py-1 text-sm font-medium border border-blue-400 rounded focus:outline-none focus:ring-2 focus:ring-blue-100"
-                />
-              </form>
-            ) : (
-                <button 
-                  onClick={() => setIsEditingTitle(true)}
-                  className="group flex items-center gap-2 hover:bg-gray-100 px-2 py-1 rounded transition-colors truncate min-w-0"
-                  title="Click to rename"
-                >
-                  <span className="text-sm font-medium text-gray-700 truncate">{documentTitle}</span>
-                  <Edit2 size={12} className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                </button>
-            )}
+        {documents.conflict && (
+          <ConflictDialog title={documents.conflict.title} onAnswer={documents.resolveConflict} />
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".md,.markdown,.txt,text/markdown,text/plain"
+          aria-label="Markdown files"
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            if (files.length) void openFiles(files);
+          }}
+        />
+        {isDraggingFiles && (
+          <div className="fixed inset-0 z-[130] pointer-events-none p-4">
+            <div className="h-full flex items-center justify-center rounded-2xl border-4 border-dashed border-blue-500 bg-accent-soft/80 text-lg font-semibold text-accent-ink">
+              Drop Markdown files to open them, or images to insert them
+            </div>
           </div>
+        )}
 
-          <div className="flex bg-gray-100 p-1 rounded-lg">
-            {(['editor', 'split', 'preview'] as ViewMode[]).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => setViewMode(mode)}
-                className={clsx(
-                  "px-3 py-1 text-sm rounded-md transition-all capitalize",
-                  viewMode === mode
-                    ? "bg-white shadow-sm text-blue-600 font-medium"
-                    : "text-gray-500 hover:text-gray-700"
-                )}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
+        {exportPrompt?.type === 'missing-images' && (
+          <MissingImagesDialog names={exportPrompt.names} onAnswer={exportPrompt.answer} />
+        )}
+        {exportPrompt?.type === 'broken-diagrams' && (
+          <BrokenDiagramsDialog title={exportPrompt.title} onAnswer={exportPrompt.answer} />
+        )}
+        {exportPrompt?.type === 'print-help' && (
+          <PrintHelpDialog
+            pageSize={exportPrompt.pageSize}
+            onClose={() => exportPrompt.answer(false)}
+            onContinue={(dontShowAgain) => {
+              if (dontShowAgain) setIsPrintHelpHidden(true);
+              exportPrompt.answer(true);
+            }}
+          />
+        )}
+        {isPrintHelpOpen && <PrintHelpDialog pageSize={styleSettings.pageSize} onClose={() => setIsPrintHelpOpen(false)} />}
+        {isAppearanceOpen && <AppearanceDialog {...appearance} onClose={() => setIsAppearanceOpen(false)} />}
+        {isShortcutsOpen && <ShortcutsDialog onClose={() => setIsShortcutsOpen(false)} />}
+        {isPrivacyOpen && (
+          <RemoteImagesDialog
+            choice={remoteImages.choice}
+            onChange={remoteImages.setChoice}
+            onClose={() => setIsPrivacyOpen(false)}
+          />
+        )}
 
-          <div className="flex items-center gap-3 justify-end">
-            {isProcessing ? (
-              <span className="text-xs text-gray-400 animate-pulse">Processing...</span>
-            ) : (
-              <span className="flex items-center gap-1 text-xs text-green-600">
-                <Save size={12} /> Saved
-              </span>
-            )}
+        <Header
+          actions={actions}
+          title={
+            <DocumentTitle
+              key={documents.activeId}
+              title={documentTitle}
+              onRename={(title) => documents.rename(documents.activeId, title)}
+            />
+          }
+          status={
+            <SaveStatus
+              saveFailed={documents.saveFailed || settingsFailed}
+              persistent={documents.persistent}
+              isProcessing={isProcessing}
+              previewFailed={previewFailed}
+              markdown={markdownInput}
+              title={documentTitle}
+            />
+          }
+          view={viewMode}
+          onViewChange={setViewMode}
+          onExport={handleExport}
+          isExporting={isExporting}
+        />
 
-            <div className="h-4 w-px bg-gray-300 mx-1"></div>
-
-            {/* Sync Scroll Button (Only visible in Split mode) */}
-            {viewMode === 'split' && (
-               <button
-                 onClick={() => setIsSyncScrollEnabled(!isSyncScrollEnabled)}
-                 className={clsx(
-                   "p-1.5 rounded transition-colors",
-                   isSyncScrollEnabled 
-                     ? "text-blue-600 bg-blue-50" 
-                     : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                 )}
-                 title={isSyncScrollEnabled ? "Sync Scroll On" : "Sync Scroll Off"}
-               >
-                 {isSyncScrollEnabled ? <LinkIcon size={16} /> : <Unlink size={16} />}
-               </button>
-            )}
-
-            <button
-              onClick={() => setShowPageBreakLines(!showPageBreakLines)}
-              className={clsx(
-                "p-1.5 rounded transition-colors",
-                showPageBreakLines
-                  ? "text-indigo-600 bg-indigo-50"
-                  : "text-gray-500 hover:text-indigo-600 hover:bg-indigo-50"
-              )}
-              title={showPageBreakLines ? "Hide Page Break Lines" : "Show Page Break Lines"}
-            >
-              <Ruler size={16} />
-            </button>
-
-            <button
-              onClick={() => setIsPagePreviewOpen(true)}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title="Page Preview"
-            >
-              <FileText size={16} />
-            </button>
-
-            <button
-              onClick={() => setIsStylesOpen(true)}
-              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-              title="Style Settings"
-            >
-              <Palette size={16} />
-            </button>
-
-            <button
-              onClick={handleReset}
-              className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-              title="Reset Document"
-            >
-              <RefreshCw size={16} />
-            </button>
-
-            <button
-              onClick={handleExport}
-              disabled={isExporting}
-              className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-2"
-            >
-              {isExporting ? (
-                <span className="animate-spin text-white">⟳</span>
-              ) : (
-                <Printer size={16} />
-              )}
-              <span>Export</span>
-            </button>
-          </div>
-        </header>
+        {hasRemote && remoteImages.choice === 'ask' && previewDocumentId === documents.activeId && (
+          <RemoteImagesBar
+            onLoad={() => remoteImages.allow(documents.activeId)}
+            onAlwaysLoad={() => remoteImages.setChoice('always')}
+          />
+        )}
 
         {/* Main Content Area */}
         <main className="flex-1 flex overflow-hidden relative">
 
+          {isListOpen && (isPhone ? (
+            <Dialog label="Documents" onClose={() => setListOpen(false)} className="z-40">
+              {documentPanel}
+            </Dialog>
+          ) : documentPanel)}
+
           {/* Editor Pane Container */}
           <div className={clsx(
-            "h-full border-r border-gray-200 bg-white flex flex-col transition-all duration-300 ease-in-out",
+            "h-full border-r border-line bg-surface flex flex-col transition-all duration-300 ease-in-out",
             viewMode === 'preview' ? "hidden" : "block",
-            viewMode === 'split' ? "w-1/2" : "w-full"
+            viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
           )}>
             {/* Toolbar - Only visible in editor/split mode */}
             <Toolbar 
               editorView={editorView}
-              onOpenImageManager={() => setIsImageManagerOpen(true)}
-              customFonts={styleSettings.customFonts ?? []}
-              onFontUploaded={(font: CustomFont) =>
-                setStyleSettings((prev) => {
-                  const existing = prev?.customFonts ?? [];
-                  const filtered = existing.filter((f) => f.name !== font.name);
-                  return { ...DEFAULT_STYLE_SETTINGS, ...prev, customFonts: [...filtered, font] };
-                })
-              }
+              formats={formats}
+              onOpenImageManager={openImageManager}
+              onUploadImages={handleUploadFiles}
+              customFonts={fonts}
+              onUploadFont={uploadFont}
               wordWrap={wordWrap}
-              onToggleWordWrap={() => setWordWrap((v) => !v)}
+              onToggleWordWrap={toggleWordWrap}
               orientation={orientation}
-              onOrientationChange={(o) => setStyleSettings((prev) => ({ ...DEFAULT_STYLE_SETTINGS, ...prev, orientation: o }))}
+              onOrientationChange={setOrientation}
             />
 
             <div className="flex-1 overflow-hidden">
               <EditorPane
+                key={editorKey}
                 content={markdownInput}
-                onChange={setMarkdownInput}
+                dark={appearance.isDark}
+                onChange={setContent}
+                onImageFiles={uploadAndInsert}
                 onEditorMount={setEditorView}
                 wordWrap={wordWrap}
+                onFormatsChange={setFormats}
+                onCursorChange={cursor.set}
               />
             </div>
+            <EditorStatus content={markdownInput} cursor={cursor} />
           </div>
 
           {/* Preview Pane Container */}
-          <div className={clsx(
-            "h-full bg-gray-50 transition-all duration-300 ease-in-out",
+          <section aria-label="Preview" className={clsx(
+            "h-full bg-canvas transition-all duration-300 ease-in-out",
             viewMode === 'editor' ? "hidden" : "block",
-            viewMode === 'split' ? "w-1/2" : "w-full"
+            viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
           )}>
             {/* Forward ref to get scroll container */}
             <PreviewPane 
                 ref={previewRef}
-                htmlContent={htmlOutput} 
+                htmlBlocks={htmlBlocks}
+                onRendered={reportRenderTime}
+                pageCount={counted?.html === htmlOutput && counted.settings === styleSettings ? counted.count : undefined}
                 styleSettings={styleSettings}
                 showPageBreakLines={showPageBreakLines}
                 orientation={orientation}
-                imageSources={sessionImageMap}
+                imageSources={imageSources}
             />
-          </div>
+          </section>
 
         </main>
       </div>
-    </ErrorBoundary>
   );
 };
 

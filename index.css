@@ -1,3 +1,133 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* App styles. Document styles are in styles/document.css. */
+
+/* The named colors of tailwind.config.js, as red, green and blue. */
+:root {
+  --surface: 255 255 255; --canvas: 249 250 251; --sunken: 243 244 246; --desk: 233 234 238;
+  --line-soft: 243 244 246; --line: 229 231 235; --line-strong: 209 213 219;
+  --ink: 17 24 39; --ink-soft: 55 65 81; --muted: 75 85 99; --subtle: 107 114 128;
+  --accent-soft: 239 246 255; --accent-wash: 219 234 254; --accent-line: 165 180 252; --accent-ink: 29 78 216;
+  --warn-soft: 254 252 232; --warn-line: 253 224 71; --warn-ink: 133 77 14;
+  --danger-soft: 254 242 242; --danger-line: 254 202 202; --danger-ink: 185 28 28;
+  --ok-ink: 21 128 61;
+}
+.dark {
+  color-scheme: dark;
+  --surface: 31 41 55; --canvas: 17 24 39; --sunken: 17 24 39; --desk: 11 15 25;
+  --line-soft: 45 55 72; --line: 55 65 81; --line-strong: 75 85 99;
+  --ink: 243 244 246; --ink-soft: 229 231 235; --muted: 209 213 219; --subtle: 165 173 186;
+  --accent-soft: 30 41 74; --accent-wash: 40 55 105; --accent-line: 99 102 241; --accent-ink: 165 196 253;
+  --warn-soft: 56 45 16; --warn-line: 133 100 20; --warn-ink: 253 230 138;
+  --danger-soft: 66 28 34; --danger-line: 127 45 45; --danger-ink: 252 165 165;
+  --ok-ink: 134 239 172;
+}
+
+/* Document content is paper and stays light, also while it is laid out inside the app. */
+.prose-preview, [data-render-target] { color-scheme: light; }
+[data-render-target] { color: #000; }
+
+/* For reading at night. Only the preview, never the export. */
+.dim-pages :is(section[aria-label="Preview"] .prose-preview, iframe[title="Print preview pages"], iframe[title="Page thumbnails"]) {
+  filter: brightness(0.75);
+}
+
+/* Large enough to hit with a mouse, and with a finger on touch devices. */
+button, select { min-height: 32px; min-width: 32px; }
+@media (pointer: coarse) {
+  button, select, [role="menuitem"],
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; min-width: 44px; }
+  /* The track keeps its height, and the space around it can be touched. */
+  input[type="range"] { height: 44px; padding: 19px 0; background-clip: content-box; }
+  label:has(> input[type="checkbox"]) { min-height: 44px; }
+  /* iOS zooms into fields with smaller text. */
+  input, select, textarea, .cm-editor { font-size: 16px !important; }
+}
+
+/* A visible frame for keyboard users, also where nothing else is set. */
+:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The message colors of the toast library are too light to read on their backgrounds. */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140, 100%, 20%);
+  --info-text: hsl(210, 92%, 35%);
+  --warning-text: hsl(31, 92%, 30%);
+  --error-text: hsl(360, 100%, 38%);
+}
+
+/* The page behind a window cannot scroll. */
+body:has([aria-modal="true"]) { overflow: hidden; }
+
+/* Left and right together, for the width of the page break lines. */
+.prose-preview-container { --preview-padding-x: 2rem; }
+@media (min-width: 768px) {
+  .prose-preview-container { --preview-padding-x: 5rem; }
+}
+
+/* Extras of the live preview that are not printed. */
+.prose-preview a {
+  text-decoration-color: color-mix(in srgb, var(--md-link-color, var(--md-accent-color, #4f46e5)) 40%, transparent);
+  transition: text-decoration-color 0.2s;
+}
+.prose-preview a:hover {
+  text-decoration-color: var(--md-link-color, var(--md-accent-color, #4f46e5));
+}
+.prose-preview table { overflow: hidden; }
+.prose-preview tr:hover td { background-color: var(--md-table-stripe-bg, #fafbfc); }
+.prose-preview hr:not(.print-page-break) {
+  background: linear-gradient(to right, transparent, var(--md-accent-color, #4f46e5), transparent);
+}
+.prose-preview img { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
+.prose-preview .callout { transition: box-shadow 0.2s; }
+.prose-preview .callout:hover {
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--callout-color, #448aff) 15%, transparent);
+}
+
+/* With page break lines on, diagrams and images are limited to the page, as in print. */
+.page-lines .mermaid-diagram > svg { max-height: calc(var(--page-lines-height) - 15mm); }
+.page-lines img { max-height: calc(var(--page-lines-height) - 4em); object-fit: contain; }
+
+.page-break-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px dashed #94a3b8;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.6;
+}
+.page-break-indicator-label {
+  position: absolute;
+  right: 8px;
+  top: -10px;
+  font-size: 0.65em;
+  color: #64748b;
+  background: white;
+  padding: 0 4px;
+  font-family: "Fira Code", ui-monospace, monospace;
+  font-weight: 600;
+}
+
+.cm-editor { height: 100%; }
+.cm-scroller { overflow: auto !important; }
+
+/* Printing from the browser menu cannot be redirected to the export. */
+@media print {
+  #root { display: none !important; }
+  body::after {
+    content: "Please use the Export button in MKtoPDF.";
+    font-family: sans-serif;
+  }
+}

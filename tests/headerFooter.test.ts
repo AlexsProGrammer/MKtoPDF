@@ -8,6 +8,10 @@ import {
 import { DEFAULT_STYLE_SETTINGS } from '../lib/styleSettings';
 
 describe('formatMarginContent', () => {
+  it('does not let a document name close the style element of the print page', () => {
+    expect(formatMarginContent('{doc_name}', '</style><b>')).toBe('"\\3C /style>\\3C b>"');
+  });
+
   it('returns an empty CSS string for blank input', () => {
     expect(formatMarginContent('   ')).toBe('""');
   });

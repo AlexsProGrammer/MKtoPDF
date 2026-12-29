@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # The editor packages depend on each other, so they have to move together.
+      codemirror:
+        patterns: ["@codemirror/*", "@uiw/*"]
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # patches/pagedjs.patch only fits this version.
+      - dependency-name: pagedjs
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

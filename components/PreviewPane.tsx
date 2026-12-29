@@ -1,130 +1,142 @@
-import React, { forwardRef, useEffect, useRef, useCallback, useState } from 'react';
+import React, { forwardRef, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { StyleSettings, stylesToCSSVars, DEFAULT_STYLE_SETTINGS } from '../lib/styleSettings';
 import clsx from 'clsx';
-import { sanitizeHtml, postProcessHtml } from '../lib/markdownEngine';
-import { replaceInternalImageSources } from '../lib/sessionImages';
+import { postProcessHtml } from '../lib/markdownEngine';
+import { BlockRenderer } from '../lib/blockRenderer';
+import { extractMkimgIds, replaceInternalImageSources } from '../lib/sessionImages';
+import { getPageGeometry } from '../lib/print/geometry';
+import { computePageBreaks } from '../lib/pageLines';
 
 interface PreviewPaneProps {
-  htmlContent: string;
+  htmlBlocks: string[];
   styleSettings?: StyleSettings;
   showPageBreakLines?: boolean;
   orientation?: 'portrait' | 'landscape';
   imageSources?: Record<string, string>;
+  /** How long the last update kept the page busy, roughly. */
+  onRendered?: (ms: number) => void;
+  /** The real number of pages, if Page Preview has counted them for this document. */
+  pageCount?: number;
 }
 
-// A4 dimensions in mm, minus margins (20mm each side)
-const PAGE_HEIGHTS = {
-  portrait: 257,   // 297 - 40
-  landscape: 170,  // 210 - 40
-};
+const PX_PER_MM = 96 / 25.4;
+/** Elements that move to the next page instead of being cut. */
+const UNBREAKABLE = 'img, .mermaid-diagram, tbody, thead, .katex-display, .md-ws-space, .md-ws-row, .callout-title, h1, h2, h3, h4';
+// Kept from the start: Paged.js switches ResizeObserver off while it lays out pages.
+const SizeObserver = typeof ResizeObserver === 'undefined' ? undefined : ResizeObserver;
 
-// Convert mm to px (at 96 DPI, 1mm ≈ 3.7795px)
-const MM_TO_PX = 3.7795;
+const NO_IMAGES: Record<string, string> = {};
 
-export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({ 
-  htmlContent, 
-  styleSettings,
+export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
+  htmlBlocks,
+  styleSettings = DEFAULT_STYLE_SETTINGS,
   showPageBreakLines = false,
   orientation = 'portrait',
-  imageSources = {},
+  imageSources = NO_IMAGES,
+  onRendered,
+  pageCount,
 }, ref) => {
-  const currentSettings = styleSettings || DEFAULT_STYLE_SETTINGS;
-  const cssVars = stylesToCSSVars(currentSettings);
   const contentRef = useRef<HTMLDivElement>(null);
+  const renderer = useRef<BlockRenderer | null>(null);
   const [pageBreaks, setPageBreaks] = useState<number[]>([]);
+  const [renderCount, setRenderCount] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
 
-  // Post-process HTML after content updates (callouts, mermaid, code labels, math)
+  // Only these settings change the elements. Colors, sizes and fonts are CSS variables.
+  const { codeBlockLineNumbers, tableRepeatHeader, calloutColors } = styleSettings;
+  const contentKey = JSON.stringify([codeBlockLineNumbers, tableRepeatHeader, calloutColors, retryCount]);
+  const settingsRef = useRef(styleSettings);
+  settingsRef.current = styleSettings;
+
   useEffect(() => {
-    if (contentRef.current) {
-      // Set the sanitized HTML
-      contentRef.current.innerHTML = htmlContent;
+    const container = contentRef.current;
+    if (!container) return;
+    renderer.current ??= new BlockRenderer(container);
+    const settings = settingsRef.current;
+    const start = performance.now();
 
-      // Run post-processing pipeline (callouts, mermaid, code labels, math)
-      postProcessHtml(contentRef.current, currentSettings).then(() => {
-        replaceInternalImageSources(contentRef.current!, imageSources);
-
-        // After processing, calculate page break lines if needed
-        if (showPageBreakLines && contentRef.current) {
-          calculatePageBreaks();
-        }
-      });
-    }
-  }, [htmlContent, currentSettings, showPageBreakLines, imageSources]);
-
-  // Recalculate page breaks when toggle or orientation changes
-  useEffect(() => {
-    if (showPageBreakLines && contentRef.current) {
-      calculatePageBreaks();
-    } else {
-      setPageBreaks([]);
-    }
-  }, [showPageBreakLines, orientation, htmlContent]);
-
-  const calculatePageBreaks = useCallback(() => {
-    if (!contentRef.current) return;
-    
-    const pageHeightPx = PAGE_HEIGHTS[orientation] * MM_TO_PX;
-    const contentHeight = contentRef.current.scrollHeight;
-    const breaks: number[] = [];
-    
-    // Find all explicit page-break elements in the DOM
-    const pageBreakEls = contentRef.current.querySelectorAll('.page-break, hr.print-page-break');
-    const explicitBreakPositions: number[] = [];
-    
-    pageBreakEls.forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      const containerRect = contentRef.current!.getBoundingClientRect();
-      const relativeTop = rect.top - containerRect.top;
-      explicitBreakPositions.push(relativeTop);
-    });
-    
-    // Sort explicit breaks by position
-    explicitBreakPositions.sort((a, b) => a - b);
-    
-    // Build page breaks: combine explicit page-break positions with natural page height overflows
-    let lastBreakY = 0;
-    let explicitIdx = 0;
-    
-    while (lastBreakY < contentHeight) {
-      const nextNaturalBreak = lastBreakY + pageHeightPx;
-      
-      // Check if there's an explicit break before the next natural page break
-      if (explicitIdx < explicitBreakPositions.length && explicitBreakPositions[explicitIdx] < nextNaturalBreak && explicitBreakPositions[explicitIdx] > lastBreakY) {
-        // Use explicit break position
-        const breakPos = explicitBreakPositions[explicitIdx];
-        breaks.push(breakPos);
-        lastBreakY = breakPos;
-        explicitIdx++;
-      } else {
-        // Use natural page height
-        if (nextNaturalBreak < contentHeight) {
-          breaks.push(nextNaturalBreak);
-        }
-        lastBreakY = nextNaturalBreak;
-        // Skip any explicit breaks that fall within this page
-        while (explicitIdx < explicitBreakPositions.length && explicitBreakPositions[explicitIdx] <= lastBreakY) {
-          explicitIdx++;
-        }
+    const keyOf = (block: string) => {
+      const images = block.includes('mkimg:') ? extractMkimgIds(block).map((id) => imageSources[id]).join() : '';
+      return `${contentKey}\n${images}\n${block}`;
+    };
+    const build = async (wrapper: HTMLElement) => {
+      let complete = true;
+      try {
+        await postProcessHtml(wrapper, settings);
+      } catch (error) {
+        console.warn('Post-processing failed:', error);
+        complete = false;
+        toast.error('Parts of the preview could not be loaded.', {
+          id: 'preview-load',
+          action: { label: 'Try again', onClick: () => setRetryCount((n) => n + 1) },
+        });
       }
+      replaceInternalImageSources(wrapper, imageSources);
+      return complete;
+    };
+
+    renderer.current.update(htmlBlocks, keyOf, build).then((current) => {
+      if (!current) return;
+      setRenderCount((n) => n + 1);
+      // Measured after the browser has laid the new content out.
+      requestAnimationFrame(() => setTimeout(() => onRendered?.(performance.now() - start)));
+    });
+  }, [htmlBlocks, contentKey, imageSources, onRendered]);
+
+  // The lines are measured at the width of the paper, not of the window.
+  const { contentWidthMm, contentHeightMm } = getPageGeometry(styleSettings, orientation);
+
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!showPageBreakLines || !content) {
+      setPageBreaks([]);
+      return;
     }
-    
-    setPageBreaks(breaks);
-  }, [orientation]);
+
+    const measure = () => {
+      const top = content.getBoundingClientRect().top;
+      const spanOf = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return { top: box.top - top, bottom: box.bottom - top };
+      };
+      const forced = Array.from(content.querySelectorAll('.page-break, hr.print-page-break'), (el) => spanOf(el).top);
+      const unbreakable = Array.from(content.querySelectorAll(UNBREAKABLE), spanOf);
+      const breaks = computePageBreaks(content.scrollHeight, contentHeightMm * PX_PER_MM, forced, unbreakable);
+      // The lines are placed in the box around the content, which has padding.
+      setPageBreaks(breaks.map((y) => y + content.offsetTop));
+    };
+    measure();
+    // Images that load and fonts that arrive change the height.
+    const observer = SizeObserver && new SizeObserver(measure);
+    observer?.observe(content);
+    return () => observer?.disconnect();
+  }, [showPageBreakLines, contentWidthMm, contentHeightMm, renderCount]);
 
   return (
-    <div 
+    <div
       ref={ref}
+      // So that it can be scrolled with the keyboard.
+      tabIndex={0}
       className={clsx(
-        "h-full overflow-y-auto p-8 bg-gray-50",
+        "h-full overflow-y-auto p-2 md:p-8 bg-canvas",
         "prose-preview-container"
       )}
     >
-      <div 
-        className="prose-preview mx-auto shadow-sm p-10 min-h-full rounded-lg relative"
-        style={cssVars as React.CSSProperties}
+      <div
+        className={clsx('prose-preview mx-auto shadow-sm p-4 md:p-10 min-h-full rounded-lg relative', styleSettings.plainBackgrounds && 'md-plain')}
+        style={{
+          ...stylesToCSSVars(styleSettings),
+          ...(showPageBreakLines && {
+            // The text width of the printed page, plus the padding of this box.
+            width: `calc(min(var(--md-max-width), ${contentWidthMm}mm) + var(--preview-padding-x))`,
+            maxWidth: 'none',
+            '--page-lines-height': `${contentHeightMm}mm`,
+          }),
+        } as React.CSSProperties}
       >
         {/* Content container managed via ref for post-processing */}
-        <div ref={contentRef} />
+        <div ref={contentRef} className={clsx(showPageBreakLines && 'page-lines')} />
 
         {/* Page break indicator lines */}
         {showPageBreakLines && pageBreaks.map((y, i) => (
@@ -134,7 +146,7 @@ export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
             style={{ top: `${y}px` }}
           >
             <span className="page-break-indicator-label">
-              Page {i + 1} → {i + 2}
+              about page {i + 2}{pageCount ? ` of ${pageCount}` : ''}
             </span>
           </div>
         ))}

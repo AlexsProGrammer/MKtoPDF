@@ -45,6 +45,11 @@ const CASES: Case[] = [
   { name: 'rowspan across 3 rows', markdown: '# Head\n\n' + rowspans(30, 3) },
   { name: 'rowspan across 40 rows', markdown: '# Head\n\n' + rowspans(2, 40) },
   { name: 'header repetition off', markdown: '# Head\n\n' + table(60), settings: { tableRepeatHeader: false } },
+  { name: '60 rows on A5', markdown: '# Head\n\n' + table(60), settings: { pageSize: 'A5' } },
+  { name: 'middle row taller than an A5 page', markdown: '# Head\n\n' + tallRow(3) + after, settings: { pageSize: 'A5' } },
+  { name: '14 columns on A5', markdown: '# Head\n\n' + wide + after, settings: { pageSize: 'A5' } },
+  { name: '60 rows on Letter', markdown: '# Head\n\n' + table(60), settings: { pageSize: 'Letter' } },
+  { name: 'table in a callout on Letter', markdown: '# Head\n\n> [!note] Title\n> \n' + quote(table(40)) + '\n' + after, settings: { pageSize: 'Letter' } },
   { name: 'ends with a ruler', markdown: paragraphs(20) + '\ntext\n\n---\n' },
 ];
 
@@ -65,7 +70,8 @@ async function open(page: Page, c: Case) {
 /** Measures the paged output, either in the preview modal or in the export print frame. */
 async function measure(page: Page, mode: 'preview' | 'export') {
   return page.evaluate((mode) => {
-    const doc = mode === 'export' ? document.querySelector('iframe')!.contentDocument! : document;
+    const frame = mode === 'export' ? 'iframe[data-print-frame]' : 'iframe[title="Print preview pages"]';
+    const doc = document.querySelector<HTMLIFrameElement>(frame)!.contentDocument!;
     const visible: Record<string, number> = {};
     const columns: Record<string, number[]> = {};
     let columnJump = 0;
@@ -101,12 +107,12 @@ async function render(page: Page, mode: 'preview' | 'export') {
   if (mode === 'preview') {
     await page.getByTitle('Page Preview').click();
     // The status briefly reads "Ready to Print" before rendering starts, so wait for a page first.
-    await expect(page.locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
+    await expect(page.frameLocator('iframe[title="Print preview pages"]').locator('.pagedjs_page').first()).toBeAttached({ timeout: 40_000 });
     await expect(page.getByText(/^(Ready to Print|Check layout|Preview failed)$/)).toBeVisible({ timeout: 40_000 });
     await expect(page.getByText('Ready to Print')).toBeVisible();
   } else {
-    await page.getByRole('button', { name: 'Export' }).click();
-    await expect(page.getByText('Export completed')).toBeVisible({ timeout: 40_000 });
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 40_000 });
   }
   return measure(page, mode);
 }
@@ -153,7 +159,7 @@ test('PDF file contains every row', async ({ page, context }) => {
   const c = { name: '', markdown: '# Head\n\n' + table(150) + after };
   await open(page, c);
   await render(page, 'export');
-  const html = await page.evaluate(() => '<!DOCTYPE html>' + document.querySelector('iframe')!.contentDocument!.documentElement.outerHTML);
+  const html = await page.evaluate(() => '<!DOCTYPE html>' + document.querySelector<HTMLIFrameElement>('iframe[data-print-frame]')!.contentDocument!.documentElement.outerHTML);
 
   const printPage = await context.newPage();
   await printPage.goto('/');
@@ -167,14 +173,16 @@ test('PDF file contains every row', async ({ page, context }) => {
 
 test('header repetition setting is saved and applied', async ({ page }) => {
   const markdown = '# Head\n\n' + table(60);
+  // Before the first load, which would otherwise save the example as the document.
+  await page.addInitScript((md) => {
+    if (!localStorage.getItem('MD_DRAFT_BUFFER')) localStorage.setItem('MD_DRAFT_BUFFER', md);
+  }, JSON.stringify(markdown));
   await page.goto('/');
-  await page.evaluate((md) => localStorage.setItem('MD_DRAFT_BUFFER', md), JSON.stringify(markdown));
-  await page.reload();
   await expect(page.locator('.prose-preview').first()).toContainText('R060', { timeout: 20_000 });
 
   const openColors = async () => {
     await page.getByTitle('Style Settings').click();
-    await page.getByRole('button', { name: 'Colors' }).click();
+    await page.getByRole('tab', { name: 'Colors' }).click();
     return page.getByRole('checkbox', { name: /Repeat table header/ });
   };
 

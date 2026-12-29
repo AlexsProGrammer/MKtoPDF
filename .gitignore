@@ -1,3 +1,5 @@
+.kilo
+
 # Logs
 logs
 *.log
@@ -23,8 +25,24 @@ dist-ssr
 *.sln
 *.sw?
 
-# Static
-public/*
 # Playwright
 test-results
 playwright-report
+
+# Empty placeholder files that some local tools create.
+# The "!" lines keep real folders with the same names visible to Git.
+/.bash_profile
+/.bashrc
+/.gitconfig
+/.gitmodules
+/.mcp.json
+/.profile
+/.ripgreprc
+/.zprofile
+/.zshrc
+/.vscode
+!/.vscode/
+/.claude/agents
+!/.claude/agents/
+/.claude/commands
+!/.claude/commands/

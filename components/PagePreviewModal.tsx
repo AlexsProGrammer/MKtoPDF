@@ -1,557 +1,240 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X, FileText, Check } from 'lucide-react';
-import { StyleSettings, stylesToCSSVars, DEFAULT_STYLE_SETTINGS, buildFontFaceRules } from '../lib/styleSettings';
-import { buildPageRules, hasCustomHeaderFooter } from '../lib/headerFooter';
-import { postProcessHtml } from '../lib/markdownEngine';
-import { Previewer } from 'pagedjs';
-import { PAGED_TABLE_CSS, checkPagination, registerTableHandlers, toPagedContent } from '../lib/pagedDocument';
-import { replaceInternalImageSources } from '../lib/sessionImages';
-
-const A4_DIMENSIONS_MM = {
-  portrait: { width: 210, height: 297 },
-  landscape: { width: 297, height: 210 },
-} as const;
-
-function getPreviewPageGeometry(orientation: 'portrait' | 'landscape', hasHeaderOrFooter: boolean) {
-  const marginMm = hasHeaderOrFooter ? 18 : 20;
-  const page = A4_DIMENSIONS_MM[orientation];
-
-  return {
-    marginMm,
-    contentWidthMm: page.width - marginMm * 2,
-  };
-}
-
-async function runPagedPreviewWithoutResizeObserver<T>(run: () => Promise<T>): Promise<T> {
-  const originalResizeObserver = (globalThis as any).ResizeObserver;
-
-  try {
-    (globalThis as any).ResizeObserver = undefined;
-    return await run();
-  } finally {
-    (globalThis as any).ResizeObserver = originalResizeObserver;
-  }
-}
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { X, FileText, Printer } from 'lucide-react';
+import { brokenDiagramsTitle, createRenderTarget, isIncomplete, paginate, StaleRenderError, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
+import { buildFrameDocument } from '../lib/print/frameDocument';
+import type { Orientation } from '../lib/print/geometry';
+import { PageSize, paperDimensions } from '../lib/paper';
+import type { StyleSettings } from '../lib/styleSettings';
+import { ScaledPages } from './ScaledPages';
+import { Dialog } from './ui/Dialog';
 
 interface PagePreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onExport: () => void;
+  isExporting: boolean;
   htmlContent: string;
-  initialOrientation: 'portrait' | 'landscape';
-  styleSettings?: StyleSettings;
-  imageSources?: Record<string, string>;
-  docTitle?: string;
+  orientation: Orientation;
+  onOrientationChange: (orientation: Orientation) => void;
+  styleSettings: StyleSettings;
+  imageSources: Record<string, string>;
+  docTitle: string;
+  /** Reports the number of pages of a finished render. */
+  onPageCount?: (count: number, html: string, settings: StyleSettings) => void;
+}
+
+interface Rendered {
+  /** The request these pages belong to. */
+  request: object;
+  /** Missing after a failed render. */
+  frame?: string;
+  orientation: Orientation;
+  pageSize: PageSize;
+  pageCount: number;
+  incomplete: boolean;
+  missingImages: string[];
+  tinyDiagrams: boolean;
+  brokenDiagrams: number;
 }
 
 export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
   isOpen,
   onClose,
+  onExport,
+  isExporting,
   htmlContent,
-  initialOrientation,
+  orientation,
+  onOrientationChange,
   styleSettings,
-  imageSources = {},
+  imageSources,
   docTitle,
+  onPageCount,
 }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const previewerRef = useRef<Previewer | null>(null);
-  const renderRunIdRef = useRef(0);
-  
-  const [isRendering, setIsRendering] = useState(false);
-  const [renderProblem, setRenderProblem] = useState<'incomplete' | 'failed' | null>(null);
+  const titleId = useId();
+  const latestRequest = useRef<object | null>(null);
+  const [rendered, setRendered] = useState<Rendered | null>(null);
   const [retryCount, setRetryCount] = useState(0);
-  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(initialOrientation);
 
-  // Ref updated synchronously on every render so renderPreview always reads
-  // the current orientation at call-time, not a stale closure value captured
-  // when the setTimeout was created. This prevents the race where the sync
-  // effect (setOrientation) and the render effect both fire on modal open:
-  // the 50 ms timer would otherwise fire with the old orientation before
-  // React's re-render can cancel it.
-  const renderOrientationRef = useRef<'portrait' | 'landscape'>(initialOrientation);
-  renderOrientationRef.current = orientation;  // inline — runs before any effect
-
-  const settings = styleSettings || DEFAULT_STYLE_SETTINGS;
-
-  const debugEnabled = (() => {
-    try {
-      return window.localStorage.getItem('MKTOPDF_EXPORT_DEBUG') === '1';
-    } catch {
-      return false;
-    }
-  })();
-
-  const debugLog = (message: string, payload?: unknown) => {
-    if (!debugEnabled) {
-      return;
-    }
-
-    if (typeof payload === 'undefined') {
-      console.debug(`[MKtoPDF preview] ${message}`);
-      return;
-    }
-
-    console.debug(`[MKtoPDF preview] ${message}`, payload);
-  };
-
-  const destroyPreviewer = (reason: string) => {
-    if (!previewerRef.current) {
-      return;
-    }
-
-    debugLog('destroying previewer', { reason });
-
-    try {
-      (previewerRef.current as any).chunker?.destroy?.();
-    } catch (err) {
-      debugLog('chunker destroy warning', err);
-    }
-
-    try {
-      (previewerRef.current as any).polisher?.destroy?.();
-    } catch (err) {
-      debugLog('polisher destroy warning', err);
-    }
-
-    previewerRef.current = null;
-  };
-
-  const applyRetryPageBreaks = (container: HTMLElement) => {
-    for (const heading of Array.from(container.querySelectorAll('h2:not([data-paged-retry-break])'))) {
-      const element = heading as HTMLElement;
-      element.setAttribute('data-paged-retry-break', '1');
-      element.style.breakBefore = 'page';
-      element.style.pageBreakBefore = 'always';
-    }
-  };
-
-  // Sync orientation when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      setOrientation(initialOrientation);
-    }
-  }, [isOpen, initialOrientation]);
+  // A new object whenever the pages have to be made again. Comparing it with the
+  // rendered one shows "rendering" from the first moment.
+  const request = useMemo(
+    () => ({ htmlContent, orientation, styleSettings, imageSources, docTitle, retryCount }),
+    [htmlContent, orientation, styleSettings, imageSources, docTitle, retryCount]
+  );
 
   useEffect(() => {
-    if (!isOpen || !containerRef.current) return;
-
-    // Small delay to ensure the DOM is mounted before rendering
-    const timeoutId = setTimeout(() => {
-      renderPreview();
-    }, 50);
-
-    return () => {
-      clearTimeout(timeoutId);
-    };
-  }, [isOpen, htmlContent, orientation, settings, retryCount]);
-
-  useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) {
+      setRendered(null);
       return;
     }
+    latestRequest.current = request;
+    const isStale = () => latestRequest.current !== request;
 
-    renderRunIdRef.current += 1;
-    destroyPreviewer('modal-closed');
-    if (containerRef.current) {
-      containerRef.current.innerHTML = '';
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    return () => {
-      renderRunIdRef.current += 1;
-      destroyPreviewer('component-unmount');
-    };
-  }, []);
-
-  const renderPreview = async () => {
-    if (!containerRef.current) return;
-
-    const runId = ++renderRunIdRef.current;
-
-    destroyPreviewer('before-new-render');
-
-    await registerTableHandlers();
-
-    setIsRendering(true);
-    setRenderProblem(null);
-    
-    // Clear previous content
-    containerRef.current.innerHTML = '';
-
-    // Construct CSS variables and @page rules
-    const cssVars = stylesToCSSVars(settings);
-    const cssVarString = Object.entries(cssVars)
-      .map(([key, val]) => `${key}: ${val};`)
-      .join('\n');
-    const hasHeaderOrFooter = hasCustomHeaderFooter(settings);
-    const geometry = getPreviewPageGeometry(renderOrientationRef.current, hasHeaderOrFooter);
-    debugLog('preview geometry', {
-      runId,
-      orientation: renderOrientationRef.current,
-      hasHeaderOrFooter,
-      marginMm: geometry.marginMm,
-      contentWidthMm: geometry.contentWidthMm,
-      maxContentWidthPx: settings.maxContentWidth,
-    });
-
-    const pageRules = `
-      ${buildFontFaceRules(settings.customFonts)}
-
-      ${buildPageRules(settings, renderOrientationRef.current, { marginMm: geometry.marginMm, docName: docTitle })}
-
-      :root {
-        --md-export-content-width: ${geometry.contentWidthMm}mm;
-      }
-
-      /* Essential PagedJS Styles */
-      .pagedjs_page {
-        background-color: ${settings.backgroundColor || '#ffffff'};
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-        margin-bottom: 2rem;
-        flex: none;
-      }
-
-      .pagedjs_pages {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 2rem;
-        width: 100%;
-      }
-
-      /* Re-apply root variables to pagedjs pages */
-      .pagedjs_page {
-        ${cssVarString}
-      }
-      
-      /* Ensure content uses variables and whitespace is preserved */
-      .pagedjs_page .prose-preview {
-         ${cssVarString}
-        width: 100%;
-        max-width: 100%;
-        box-sizing: border-box;
-         word-wrap: break-word;
-      }
-      
-      /* Hide PagedJS UI elements we don't need */
-      .pagedjs_margin-content { font-size: 9pt; }
-
-      /* Inlined prose styles — exact match with index.html (PagedJS-safe: no color-mix, no transition) */
-      /* :is() covers both: .prose-preview wrapper present AND absent (PagedJS places children directly into .pagedjs_page_content) */
-      .prose-preview, .pagedjs_page_content {
-        font-family: var(--md-font-family, 'Inter', ui-sans-serif, system-ui, sans-serif);
-        font-size: var(--md-font-size, 16px);
-        line-height: var(--md-line-height, 1.6);
-        color: var(--md-text-color, #334155);
-        background-color: var(--md-bg-color, #ffffff);
-        width: 100%;
-        max-width: min(var(--md-max-width, 900px), var(--md-export-content-width));
-        box-sizing: border-box;
-        margin: 0 auto;
-      }
-      :is(.prose-preview, .pagedjs_page_content) h1 {
-        font-size: 2em; font-weight: 800;
-        font-family: var(--md-heading-font-family, var(--md-font-family));
-        margin-bottom: 0.5em; margin-top: 1.2em;
-        color: var(--md-h1-color, var(--md-heading-color, #1e293b));
-        letter-spacing: -0.02em;
-        border-bottom: 2px solid var(--md-accent-color, #4f46e5);
-        padding-bottom: 0.2em;
-      }
-      :is(.prose-preview, .pagedjs_page_content) h2 {
-        font-size: 1.5em; font-weight: 700;
-        font-family: var(--md-heading-font-family, var(--md-font-family));
-        margin-bottom: 0.5em; margin-top: 1.5em;
-        color: var(--md-h2-color, var(--md-heading-color, #1e293b));
-        letter-spacing: -0.01em;
-        border-bottom: 1px solid #e2e8f0;
-        padding-bottom: 0.15em;
-      }
-      :is(.prose-preview, .pagedjs_page_content) h3 { font-size: 1.25em; font-weight: 600; font-family: var(--md-heading-font-family, var(--md-font-family)); margin-bottom: 0.4em; margin-top: 1.3em; color: var(--md-h3-color, var(--md-heading-color, #1e293b)); }
-      :is(.prose-preview, .pagedjs_page_content) h4 { font-size: 1.1em; font-weight: 600; font-family: var(--md-heading-font-family, var(--md-font-family)); margin-bottom: 0.3em; margin-top: 1em; color: var(--md-h4-color, var(--md-heading-color, #1e293b)); }
-      :is(.prose-preview, .pagedjs_page_content) p { margin-bottom: 1em; line-height: var(--md-line-height, 1.6); text-align: var(--md-p-align, left); }
-      :is(.prose-preview, .pagedjs_page_content) a { color: var(--md-link-color, var(--md-accent-color, #4f46e5)); text-decoration: underline; text-underline-offset: 2px; }
-      :is(.prose-preview, .pagedjs_page_content) strong { font-weight: 700; }
-      :is(.prose-preview, .pagedjs_page_content) em { font-style: italic; }
-
-      /* Lists */
-      :is(.prose-preview, .pagedjs_page_content) ul { list-style-type: disc; margin-left: 1.5em; margin-bottom: 1em; }
-      :is(.prose-preview, .pagedjs_page_content) ol { list-style-type: decimal; margin-left: 1.5em; margin-bottom: 1em; }
-      :is(.prose-preview, .pagedjs_page_content) li { margin-bottom: 0.3em; }
-      :is(.prose-preview, .pagedjs_page_content) li > ul, :is(.prose-preview, .pagedjs_page_content) li > ol { margin-top: 0.3em; margin-bottom: 0; }
-
-      /* Task Lists */
-      :is(.prose-preview, .pagedjs_page_content) input[type="checkbox"] { width: 1.15em; height: 1.15em; border: 2px solid #94a3b8; border-radius: 4px; margin-top: 0.2em; margin-right: 0.5em; }
-
-      /* Blockquotes */
-      :is(.prose-preview, .pagedjs_page_content) blockquote { border-left: 4px solid #cbd5e1; padding: 0.5em 1em; color: #64748b; font-style: italic; margin: 1em 0; background: #f8fafc; border-radius: 0 8px 8px 0; }
-      :is(.prose-preview, .pagedjs_page_content) blockquote > p:last-child { margin-bottom: 0; }
-
-      /* Code */
-      :is(.prose-preview, .pagedjs_page_content) code { background-color: var(--md-code-bg, #f6f8fa); color: var(--md-code-color, inherit); padding: 0.15em 0.4em; border-radius: 5px; font-family: 'Fira Code', 'JetBrains Mono', ui-monospace, monospace; font-size: 0.875em; border: 1px solid #e2e8f0; }
-      :is(.prose-preview, .pagedjs_page_content) pre { background-color: var(--md-code-bg, #f6f8fa); padding: 1em 1.25em; border-radius: 10px; overflow-x: auto; margin-bottom: 1.25em; border: 1px solid #e2e8f0; white-space: var(--md-code-white-space, pre-wrap); word-break: break-word; overflow-wrap: anywhere; }
-      :is(.prose-preview, .pagedjs_page_content) pre code { background-color: transparent; padding: 0; border: none; font-size: 0.9em; white-space: inherit; }
-
-      .code-block-wrapper { position: relative; margin-bottom: 1.25em; break-inside: auto; page-break-inside: auto; }
-      .code-block-wrapper.has-line-numbers pre code { display: block; }
-      .code-block-wrapper.has-line-numbers .code-line { display: block; position: relative; min-height: calc(1em * var(--md-line-height, 1.6)); padding-left: var(--code-gutter-width, 3ch); }
-      .code-block-wrapper.has-line-numbers .code-line::before { content: attr(data-line); position: absolute; top: 0; left: 0; width: calc(var(--code-gutter-width, 3ch) - 0.75em); text-align: right; color: #94a3b8; user-select: none; }
-      .code-block-wrapper.has-line-numbers .code-line::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--code-gutter-width, 3ch) - 0.5em); width: 1px; background: #e2e8f0; }
-
-
-      /* Tables */
-      :is(.prose-preview, .pagedjs_page_content) table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.25em 0; border-radius: 10px; border: 1px solid var(--md-table-border, #e2e8f0); break-inside: auto; page-break-inside: auto; }
-      :is(.prose-preview, .pagedjs_page_content) th, :is(.prose-preview, .pagedjs_page_content) td { border-bottom: 1px solid var(--md-table-border, #e2e8f0); border-right: 1px solid var(--md-table-border, #e2e8f0); padding: 10px 14px; text-align: left; }
-      :is(.prose-preview, .pagedjs_page_content) th:last-child, :is(.prose-preview, .pagedjs_page_content) td:last-child { border-right: none; }
-${PAGED_TABLE_CSS}
-      :is(.prose-preview, .pagedjs_page_content) th { background: var(--md-table-header-bg, #f1f5f9); font-weight: 600; font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.03em; color: var(--md-table-header-color, #475569); }
-      :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line { display: block; }
-      :is(.prose-preview, .pagedjs_page_content) .md-table-cell-line:not(:last-child) { margin-bottom: 0.35em; }
-
-      /* Horizontal Rule */
-      :is(.prose-preview, .pagedjs_page_content) hr { border: none; height: 3px; background: var(--md-accent-color, #4f46e5); margin: 2em 0; border-radius: 2px; opacity: 0.5; }
-
-      /* Images */
-      :is(.prose-preview, .pagedjs_page_content) img { max-width: 100%; height: auto; border-radius: 10px; margin: 1.5em auto; display: block; }
-
-      /* Page Break */
-      .page-break, hr.print-page-break { break-before: page; page-break-before: always; height: 0; margin: 0; padding: 0; border: none; visibility: hidden; }
-
-      /* Callout Styles */
-      .callout { border: 1px solid rgba(68, 138, 255, 0.3); border-left: 4px solid #448aff; border-radius: 10px; margin: 1.25em 0; overflow: hidden; background: rgba(68, 138, 255, 0.05); }
-      .callout-title { display: flex; align-items: center; gap: 0.5em; padding: 0.65em 1em; font-weight: 700; font-size: 0.95em; color: #448aff; background: rgba(68, 138, 255, 0.1); border-bottom: 1px solid rgba(68, 138, 255, 0.15); }
-      .callout-icon { font-size: 1.1em; flex-shrink: 0; }
-      .callout-title-text { flex: 1; }
-      .callout-content { padding: 0.75em 1em; font-size: 0.95em; color: var(--md-callout-text-color, #475569); }
-      .callout-content > p:last-child { margin-bottom: 0; }
-      .callout-content > p:first-child { margin-top: 0; }
-      .callout-content ul, .callout-content ol { margin-left: 1.2em; margin-bottom: 0.5em; }
-
-      /* Code Language Label */
-      .code-block-wrapper { position: relative; margin-bottom: 1.25em; }
-      .code-block-wrapper > pre { margin-bottom: 0; border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
-      .code-language-label { display: block; font-size: 0.7em; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.35em 1em; font-family: 'Fira Code', 'JetBrains Mono', ui-monospace, monospace; background: var(--md-code-bg, #f6f8fa); border: 1px solid #e2e8f0; border-bottom: none; border-radius: 10px 10px 0 0; }
-
-      /* Mermaid */
-      .mermaid-diagram { display: flex; justify-content: center; margin: 1.5em 0; }
-
-      /* Mark / Highlight */
-      mark { background: linear-gradient(120deg, #fef08a 0%, #fde047 100%); padding: 0.1em 0.3em; border-radius: 4px; color: inherit; }
-
-      /* KaTeX */
-      .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.5em 0; }
-
-      /* Print avoidance. Note: pre is intentionally NOT included here —
-         forcing "avoid" on a code block taller than one page causes
-         PagedJS to hang retrying an impossible layout constraint. */
-      h1, h2, h3 { page-break-after: avoid; }
-    `;
-
-    // Use Blob URL for cleaner CSS injection
-    const stylesBlob = new Blob([pageRules], { type: 'text/css' });
-    const stylesUrl = URL.createObjectURL(stylesBlob);
-    
-    // Build the content wrapper and run post-processing BEFORE passing to PagedJS
-    const contentWrapper = document.createElement('div');
-    contentWrapper.className = 'prose-preview';
-    contentWrapper.innerHTML = htmlContent;
-    contentWrapper.style.cssText = Object.entries(cssVars)
-      .map(([key, val]) => `${key}: ${val}`)
-      .join('; ');
-    contentWrapper.style.width = '100%';
-    contentWrapper.style.maxWidth = `${geometry.contentWidthMm}mm`;
-
-    // Run post-processing (callouts, mermaid, code labels, math) before PagedJS
-    try {
-      await postProcessHtml(contentWrapper, settings);
-      replaceInternalImageSources(contentWrapper, imageSources);
-    } catch (err) {
-      console.warn('Post-processing error in preview:', err);
-    }
-
-    const contentBackup = contentWrapper.cloneNode(true) as HTMLElement;
-
-    // Create a fresh Previewer each time
-    try {
-      const previewer = new Previewer();
-      previewerRef.current = previewer;
-
-      let flow;
+    const renderPages = async () => {
+      if (isStale()) return;
+      const target = createRenderTarget(styleSettings, orientation);
       try {
-        flow = await runPagedPreviewWithoutResizeObserver(() =>
-          previewer.preview(
-            toPagedContent(contentWrapper) as any,
-            [stylesUrl],
-            containerRef.current!
-          )
+        const result = await paginate({
+          html: htmlContent, settings: styleSettings, orientation, title: docTitle, images: imageSources, target, isStale,
+        });
+        const frame = await buildFrameDocument(
+          { pagesHtml: target.innerHTML, css: result.css, orientation, pageSize: styleSettings.pageSize, background: styleSettings.backgroundColor || '#ffffff' },
+          'screen'
         );
-      } catch (previewError) {
-        if (previewError instanceof TypeError) {
-          debugLog('PagedJS layout failure during preview; retrying with forced page breaks', {
-            message: previewError instanceof Error ? previewError.message : String(previewError),
-          });
-
-          destroyPreviewer('preview-retry-layout-failure');
-          if (containerRef.current) {
-            containerRef.current.innerHTML = '';
-          }
-
-          const retryWrapper = contentBackup;
-          applyRetryPageBreaks(retryWrapper);
-          const retryPreviewer = new Previewer();
-          previewerRef.current = retryPreviewer;
-          flow = await runPagedPreviewWithoutResizeObserver(() =>
-            retryPreviewer.preview(
-              toPagedContent(retryWrapper) as any,
-              [stylesUrl],
-              containerRef.current!
-            )
-          );
-        } else {
-          throw previewError;
-        }
+        result.destroy();
+        if (isStale()) return;
+        onPageCount?.(result.pageCount, htmlContent, styleSettings);
+        setRendered({
+          request, frame, orientation, pageSize: styleSettings.pageSize, pageCount: result.pageCount,
+          incomplete: isIncomplete(result.report), missingImages: result.missingImages,
+          tinyDiagrams: result.tinyDiagrams,
+          brokenDiagrams: result.brokenDiagrams,
+        });
+      } catch (error) {
+        if (error instanceof StaleRenderError || isStale()) return;
+        console.error('Preview error:', error);
+        setRendered({ request, orientation, pageSize: styleSettings.pageSize, pageCount: 0, incomplete: false, missingImages: [], tinyDiagrams: false, brokenDiagrams: 0 });
+      } finally {
+        target.remove();
       }
+    };
 
-      if (runId !== renderRunIdRef.current) {
-        URL.revokeObjectURL(stylesUrl);
-        destroyPreviewer('stale-render-run');
-        return;
-      }
-
-      debugLog('preview flow summary', {
-        runId,
-        pages: flow?.pages?.length,
-        total: (flow as any)?.total,
-        performanceMs: flow?.performance,
-      });
-
-      const report = checkPagination((previewerRef.current as any).chunker.source, containerRef.current!);
-      if (report.missing > 0 || report.clipped > 0) {
-        console.warn('[MKtoPDF preview] Content may be missing or cut off', report);
-        setRenderProblem('incomplete');
-      }
-
-      setIsRendering(false);
-      URL.revokeObjectURL(stylesUrl);
-    } catch (err) {
-      console.error("PagedJS Preview Error:", err);
-      URL.revokeObjectURL(stylesUrl);
-      // A newer render run owns the modal state now.
-      if (runId !== renderRunIdRef.current) return;
-      setIsRendering(false);
-      setRenderProblem('failed');
-      destroyPreviewer('preview-error');
-      if (containerRef.current) {
-        containerRef.current.innerHTML = '';
-      }
-    }
-  };
+    // Several changes in a row start only one render.
+    const timer = setTimeout(renderPages, 150);
+    return () => {
+      clearTimeout(timer);
+      latestRequest.current = null;
+    };
+  }, [isOpen, request, htmlContent, orientation, styleSettings, imageSources, docTitle, onPageCount]);
 
   if (!isOpen) return null;
 
+  const isRendering = rendered?.request !== request;
+  const failed = !isRendering && !rendered?.frame;
+  const status = isRendering ? 'Rendering Layout...' : failed ? 'Preview failed' : rendered!.incomplete ? 'Check layout' : 'Ready to Print';
+  const missing = isRendering ? [] : rendered!.missingImages;
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div
-        className="relative bg-gray-100 rounded-2xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col overflow-hidden border border-gray-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog labelledBy={titleId} onClose={onClose} allowsExport className="z-[100] items-center justify-center backdrop-blur-sm">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-sunken pb-[env(safe-area-inset-bottom)] md:h-[95dvh] md:max-w-6xl md:rounded-2xl md:border md:border-line md:shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white shadow-sm z-10">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-2 px-3 py-3 md:px-6 md:py-4 border-b border-line bg-surface shadow-sm z-10">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="hidden md:flex w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 items-center justify-center shadow-md">
               <FileText size={20} className="text-white" />
             </div>
-            <div>
-              <h2 className="text-xl font-bold text-gray-900">Print Preview</h2>
-              <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-xs font-medium px-2 py-0.5 bg-gray-100 rounded text-gray-600">A4</span>
-                  <span className="text-xs text-gray-400">•</span>
-                  <span className="text-xs text-gray-500">
-                    {isRendering ? 'Rendering Layout...' : renderProblem === 'failed' ? 'Preview failed' : renderProblem ? 'Check layout' : 'Ready to Print'}
-                  </span>
+            <div className="min-w-0">
+              <h2 id={titleId} className="truncate text-base md:text-xl font-bold text-ink">Page Preview</h2>
+              <div className="flex items-center gap-2 mt-0.5 whitespace-nowrap overflow-hidden">
+                <span className="hidden md:inline text-xs font-medium px-2 py-0.5 bg-sunken rounded text-muted">{styleSettings.pageSize}</span>
+                {!!rendered?.pageCount && (
+                  <span className="text-xs text-subtle">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}</span>
+                )}
+                <span aria-hidden="true" className="text-xs text-subtle">•</span>
+                <span role="status" className="truncate text-xs text-subtle">{status}</span>
               </div>
             </div>
           </div>
-          
-          <div className="flex items-center gap-3">
-             {/* Orientation Toggle */}
-             <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
-                <button
-                    onClick={() => setOrientation('portrait')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${orientation === 'portrait' ? 'bg-white shadow text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                    Portrait
-                </button>
-                <button
-                    onClick={() => setOrientation('landscape')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${orientation === 'landscape' ? 'bg-white shadow text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                    Landscape
-                </button>
-             </div>
 
-             <div className="h-8 w-px bg-gray-200 mx-2"></div>
+          {!isRendering && rendered!.incomplete && (
+            <div
+              role="alert"
+              className="order-last w-full md:order-none md:w-auto md:ml-auto md:mr-1 md:max-w-md rounded-lg border border-warn-line bg-warn-soft px-3 py-1.5 text-xs leading-snug text-warn-ink"
+            >
+              Some content may not fit on the page. Please check the pages before exporting.
+            </div>
+          )}
 
-             <button
-                onClick={onClose}
-                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                title="Close Preview"
-             >
-                <X size={20} />
-             </button>
+          <div className="flex flex-shrink-0 items-center gap-1 md:gap-3">
+            {/* Orientation Toggle */}
+            <div className="flex bg-sunken p-1 rounded-lg border border-line">
+              {(['portrait', 'landscape'] as const).map((value) => (
+                <button
+                  key={value}
+                  onClick={() => onOrientationChange(value)}
+                  aria-pressed={orientation === value}
+                  className={`px-2 md:px-3 py-1.5 text-xs font-medium rounded-md transition-all capitalize ${orientation === value ? 'bg-surface shadow text-accent-ink' : 'text-muted hover:text-ink'}`}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+
+            <div className="hidden md:block h-8 w-px bg-line mx-2"></div>
+
+            <button
+              onClick={onClose}
+              className="p-2 text-subtle hover:text-ink-soft hover:bg-sunken rounded-lg transition-colors"
+              title="Close Preview"
+              aria-label="Close Preview"
+            >
+              <X size={20} />
+            </button>
           </div>
         </div>
 
+        {/* Messages */}
+        {!isRendering && rendered!.tinyDiagrams && (
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
+            {TINY_DIAGRAM_MESSAGE}
+          </div>
+        )}
+        {!isRendering && rendered!.brokenDiagrams > 0 && (
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
+            {brokenDiagramsTitle(rendered!.brokenDiagrams)}. The pages show the diagram text instead.
+          </div>
+        )}
+        {missing.length > 0 && (
+          <div role="alert" className="mt-4 mx-auto max-w-xl max-h-32 overflow-auto rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
+            {missing.length === 1 ? '1 image is missing' : `${missing.length} images are missing`}: {missing.join(', ')}
+          </div>
+        )}
+        {failed && (
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink flex items-center justify-between gap-4">
+            <span>The preview could not be rendered.</span>
+            <button onClick={() => setRetryCount((n) => n + 1)} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700">
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Content Area */}
-        <div className="flex-1 overflow-auto bg-gray-200/50 p-8 relative scroll-smooth">
-           {isRendering && (
-             <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-[60] backdrop-blur-sm transition-opacity duration-300">
-               <div className="flex flex-col items-center gap-4">
-                 <div className="w-10 h-10 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                 <span className="text-sm font-medium text-gray-600 animate-pulse">Calculating Pagination...</span>
-               </div>
-             </div>
-           )}
-           {!isRendering && renderProblem === 'incomplete' && (
-             <div role="alert" className="mb-4 mx-auto max-w-xl rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-               Some content may not fit on the page. Please check the pages before exporting.
-             </div>
-           )}
-           {!isRendering && renderProblem === 'failed' && (
-             <div role="alert" className="mx-auto max-w-xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-4">
-               <span>The preview could not be rendered.</span>
-               <button onClick={() => setRetryCount((n) => n + 1)} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700">
-                 Retry
-               </button>
-             </div>
-           )}
-           <div ref={containerRef} className="mx-auto min-h-full flex justify-center pb-20" />
-        </div>
-        
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-200 bg-white flex justify-between items-center z-10">
-            <span className="text-xs text-gray-400 flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-green-500"></div>
-                Powered by Paged.js
-            </span>
-            <div className="flex gap-3">
-                <button
-                    onClick={onClose}
-                    className="px-6 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 border border-gray-200 rounded-xl transition-all hover:shadow-sm"
-                >
-                    Close
-                </button>
-                <button
-                    onClick={onClose}
-                    className="px-6 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-2 transform active:scale-95"
-                >
-                   <Check size={16} />
-                   Done
-                </button>
+        <div className="flex-1 relative min-h-0 bg-line/50">
+          {rendered?.frame && <ScaledPages html={rendered.frame} paper={paperDimensions(rendered.pageSize, rendered.orientation)} dimmed={isRendering} />}
+          {isRendering && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="flex flex-col items-center gap-4 rounded-xl bg-surface/90 px-6 py-4 shadow">
+                <div className="w-10 h-10 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                <span className="text-sm font-medium text-muted animate-pulse">Calculating Pagination...</span>
+              </div>
             </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-3 py-3 md:px-6 md:py-4 border-t border-line bg-surface flex justify-end md:justify-between items-center z-10">
+          <span className="hidden md:flex text-xs text-subtle items-center gap-1.5">
+            <div className="w-1.5 h-1.5 rounded-full bg-green-500"></div>
+            Powered by Paged.js
+          </span>
+          <div className="flex gap-3">
+            <button
+              onClick={onClose}
+              className="px-6 py-2.5 text-sm font-medium text-muted hover:bg-canvas border border-line rounded-xl transition-all hover:shadow-sm"
+            >
+              Close
+            </button>
+            <button
+              onClick={onExport}
+              disabled={isExporting}
+              className="px-6 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-2 transform active:scale-95 disabled:opacity-50"
+            >
+              <Printer size={16} />
+              Export PDF
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

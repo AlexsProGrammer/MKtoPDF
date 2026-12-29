@@ -1,26 +1,36 @@
-import React, { useState, useRef, useEffect } from 'react';
-import ReactDOM from 'react-dom';
+import { BUILT_IN_FONTS } from '../lib/fonts';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bold, Italic, Strikethrough, Underline,
   Heading1, Heading2, Heading3,
   List, ListOrdered, CheckSquare,
   Quote, Code, Link, Minus, Image,
   AlignLeft, AlignCenter, AlignRight, AlignJustify,
-  Undo2, Redo2, Table, Palette,
+  Undo2, Redo2, Table,
   Type, Superscript, Subscript, FileText,
-  Paintbrush, ChevronDown, Upload, WrapText, Grid3x3, Square, CornerDownRight
+  Paintbrush, Upload, WrapText, Grid3x3, Square, CornerDownRight, Images, Globe
 } from 'lucide-react';
-import clsx from 'clsx';
 import { EditorView } from '@codemirror/view';
+import type { EditorState, TransactionSpec } from '@codemirror/state';
 import { undo, redo } from '@codemirror/commands';
 import { CustomFont } from '../lib/styleSettings';
+import {
+  insertBlock, insertImageLink, insertLineBreak, setAlignment, setBlock, setStyle, toggleInline, toggleLink,
+  type ActiveFormats, type Alignment, type BlockKind, type InlineFormat,
+} from '../lib/editorCommands';
+import { tooltip } from '../lib/shortcuts';
+import { DropdownButton, IconButton, Separator, type OpenMenu } from './ui/ToolbarButtons';
+import { Menu, MenuItem, MenuSeparator } from './ui/Menu';
+import { NARROW, useMediaQuery } from '../hooks/useMediaQuery';
 
 interface ToolbarProps {
   editorView: EditorView | null;
-  onOpenPagePreview?: () => void;
+  /** The formats at the cursor, as JSON, so that the toolbar is only redrawn when they change. */
+  formats: string;
   onOpenImageManager?: () => void;
+  onUploadImages: (files: File[]) => void;
   customFonts?: CustomFont[];
-  onFontUploaded?: (font: CustomFont) => void;
+  onUploadFont?: (file: File) => Promise<string | null>;
   wordWrap?: boolean;
   onToggleWordWrap?: () => void;
   orientation?: 'portrait' | 'landscape';
@@ -29,13 +39,7 @@ interface ToolbarProps {
 
 const FONT_OPTIONS = [
   { label: 'Default', value: '' },
-  { label: 'Inter', value: 'Inter, sans-serif' },
-  { label: 'Arial', value: 'Arial, sans-serif' },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Times New Roman', value: 'Times New Roman, serif' },
-  { label: 'Courier New', value: 'Courier New, monospace' },
-  { label: 'Fira Code', value: 'Fira Code, monospace' },
-  { label: 'Verdana', value: 'Verdana, sans-serif' },
+  ...BUILT_IN_FONTS.map((font) => ({ label: font.menuLabel, value: font.inline })),
 ];
 
 const SIZE_OPTIONS = [
@@ -49,644 +53,396 @@ const SIZE_OPTIONS = [
   { label: '32px', value: '32px' },
 ];
 
-const PARAGRAPH_OPTIONS = [
-  { label: 'P', prefix: '', blockMode: false },
-  { label: 'H1', prefix: '#', blockMode: true },
-  { label: 'H2', prefix: '##', blockMode: true },
-  { label: 'H3', prefix: '###', blockMode: true },
-  { label: 'H4', prefix: '####', blockMode: true },
+const PARAGRAPH_OPTIONS: { label: string; short: string; kind: BlockKind }[] = [
+  { label: 'Paragraph', short: 'P', kind: 'paragraph' },
+  { label: 'Heading 1', short: 'H1', kind: 'h1' },
+  { label: 'Heading 2', short: 'H2', kind: 'h2' },
+  { label: 'Heading 3', short: 'H3', kind: 'h3' },
+  { label: 'Heading 4', short: 'H4', kind: 'h4' },
 ];
 
-/**
- * Portal to render dropdowns outside the overflow:hidden container
- */
-const Portal: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  return ReactDOM.createPortal(children, document.body);
-};
+// What the paragraph button shows for lines that the menu does not offer.
+const OTHER_BLOCKS: Partial<Record<BlockKind, string>> = { bullet: 'List', numbered: '1.', task: 'Task', quote: 'Quote' };
 
-export const Toolbar: React.FC<ToolbarProps> = ({ editorView, onOpenImageManager, customFonts, onFontUploaded, wordWrap, onToggleWordWrap, orientation, onOrientationChange }) => {
-  // Use unique keys for dropdown management
-  // null = no dropdown open
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  
-  // Specific states for color pickers (managed as dropdowns too)
+const INLINE_BUTTONS = [
+  { format: 'bold', label: 'Bold', icon: Bold },
+  { format: 'italic', label: 'Italic', icon: Italic },
+  { format: 'strike', label: 'Strikethrough', icon: Strikethrough },
+  { format: 'underline', label: 'Underline', icon: Underline },
+  { format: 'code', label: 'Inline code', icon: Code },
+] as const;
+
+const ALIGN_BUTTONS = [
+  { align: 'left', label: 'Align left', icon: AlignLeft },
+  { align: 'center', label: 'Align center', icon: AlignCenter },
+  { align: 'right', label: 'Align right', icon: AlignRight },
+  { align: 'justify', label: 'Justify', icon: AlignJustify },
+] as const;
+
+const LIST_BUTTONS = [
+  { kind: 'bullet', label: 'Bulleted list', icon: List },
+  { kind: 'numbered', label: 'Numbered list', icon: ListOrdered },
+  { kind: 'task', label: 'Task list', icon: CheckSquare },
+] as const;
+
+const HEADING_BUTTONS = [
+  { kind: 'h1', label: 'Heading 1', icon: Heading1 },
+  { kind: 'h2', label: 'Heading 2', icon: Heading2 },
+  { kind: 'h3', label: 'Heading 3', icon: Heading3 },
+] as const;
+
+const WORKSHEET_OPTIONS = [
+  { type: 'space', label: 'Empty space', icon: Square },
+  { type: 'lines', label: 'Ruled lines', icon: AlignJustify },
+  { type: 'grid', label: 'Graph paper', icon: Grid3x3 },
+] as const;
+
+const TABLE = `| Header 1 | Header 2 | Header 3 |
+|----------|----------|----------|
+| Cell 1   | Cell 2   | Cell 3   |
+| Cell 4   | Cell 5   | Cell 6   |`;
+
+const HIGHLIGHT_STYLE = { padding: '0.1em 0.2em', 'border-radius': '3px' };
+
+// Kept from the start: Paged.js switches ResizeObserver off while it lays out pages.
+const SizeObserver = typeof ResizeObserver === 'undefined' ? undefined : ResizeObserver;
+
+/** Whether more of a sideways scrolling row is hidden on the left or on the right. */
+function useScrollEdges(ref: React.RefObject<HTMLElement | null>) {
+  const [left, setLeft] = useState(false);
+  const [right, setRight] = useState(false);
+  useEffect(() => {
+    const row = ref.current!;
+    const measure = () => {
+      setLeft(row.scrollLeft > 1);
+      setRight(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+    };
+    measure();
+    row.addEventListener('scroll', measure, { passive: true });
+    const observer = SizeObserver && new SizeObserver(measure);
+    observer?.observe(row);
+    return () => {
+      row.removeEventListener('scroll', measure);
+      observer?.disconnect();
+    };
+  }, [ref]);
+  return { left, right };
+}
+
+const ToolbarComponent: React.FC<ToolbarProps> = ({
+  editorView, formats, onOpenImageManager, onUploadImages, customFonts, onUploadFont,
+  wordWrap, onToggleWordWrap, orientation, onOrientationChange,
+}) => {
+  const [openMenu, setOpenMenu] = useState<OpenMenu | null>(null);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
   const [textColor, setTextColor] = useState('#ff0000');
   const [bgColor, setBgColor] = useState('#ffff00');
+  const fontInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const active: ActiveFormats = JSON.parse(formats);
+  const isNarrow = useMediaQuery(NARROW);
+  const row = useRef<HTMLDivElement>(null);
+  const more = useScrollEdges(row);
 
-  // We need refs to the trigger buttons to position the portal content
-  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const toolbarFontUploadRef = useRef<HTMLInputElement>(null);
-
-  // Close dropdowns on outside click or scroll
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      // Check if click is inside the active dropdown content
-      const dropdownContent = document.getElementById('toolbar-active-dropdown');
-      if (dropdownContent && dropdownContent.contains(e.target as Node)) {
-        return;
-      }
-
-      // Check if click is on the trigger button
-      if (activeDropdown && buttonRefs.current[activeDropdown]?.contains(e.target as Node)) {
-        return;
-      }
-
-      setActiveDropdown(null);
-    };
-
-    const handleScroll = (e: Event) => {
-      // Close dropdowns on scroll to avoid detached positioning
-      // But allow scrolling INSIDE the dropdown itself
-      const dropdownContent = document.getElementById('toolbar-active-dropdown');
-      if (dropdownContent && dropdownContent.contains(e.target as Node)) {
-        return;
-      }
-      if (activeDropdown) setActiveDropdown(null);
-    };
-
-    if (activeDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-      window.addEventListener('resize', handleScroll);
-      window.addEventListener('scroll', handleScroll, true); // Capture phase for all scrollable elements
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('resize', handleScroll);
-      window.removeEventListener('scroll', handleScroll, true);
-    };
-  }, [activeDropdown]);
-
-  const toggleDropdown = (key: string) => {
-    setActiveDropdown(activeDropdown === key ? null : key);
-  };
-
-  const getDropdownPosition = (key: string) => {
-    const button = buttonRefs.current[key];
-    if (!button) return { top: 0, left: 0 };
-    const rect = button.getBoundingClientRect();
-    return {
-      top: rect.bottom + window.scrollY + 4,
-      left: rect.left + window.scrollX,
-    };
-  };
-
-  const executeCommand = (
-    prefix: string,
-    suffix: string = '',
-    blockMode: boolean = false
-  ) => {
+  /** Applies a change from lib/editorCommands, returns to the editor and closes the menu. */
+  const run = (command: (state: EditorState) => TransactionSpec) => {
+    setOpenMenu(null);
     if (!editorView) return;
-
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const from = selection.from;
-    const to = selection.to;
-
-    if (from !== to) {
-      const selectedText = state.sliceDoc(from, to);
-      const replacement = `${prefix}${selectedText}${suffix}`;
-
-      dispatch(state.update({
-        changes: { from, to, insert: replacement },
-        selection: { anchor: from + prefix.length + selectedText.length + suffix.length }
-      }));
-      editorView.focus();
-      setActiveDropdown(null);
-      return;
-    }
-
-    if (blockMode) {
-      const line = state.doc.lineAt(from);
-      const lineText = line.text;
-
-      if (!lineText.trim()) {
-        dispatch(state.update({
-          changes: { from: line.from, to: line.to, insert: `${prefix} ` },
-          selection: { anchor: line.from + prefix.length + 1 }
-        }));
-      } else {
-        dispatch(state.update({
-          changes: { from: line.from, insert: `${prefix} ` },
-          selection: { anchor: from + prefix.length + 1 }
-        }));
-      }
-    } else {
-      const placeholder = "text";
-      dispatch(state.update({
-        changes: { from, to, insert: `${prefix}${placeholder}${suffix}` },
-        selection: { anchor: from + prefix.length, head: from + prefix.length + placeholder.length }
-      }));
-    }
-
+    editorView.dispatch(command(editorView.state));
     editorView.focus();
-    setActiveDropdown(null);
   };
 
-  const wrapHtml = (tag: string, attrs: string = '') => {
+  const format = (name: InlineFormat) => run((s) => toggleInline(s, name));
+  const block = (kind: BlockKind) => run((s) => setBlock(s, kind));
+  const align = (value: Alignment) => run((s) => setAlignment(s, value));
+  const style = (declarations: Record<string, string>) => run((s) => setStyle(s, declarations));
+
+  const history = (command: typeof undo) => {
     if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const from = selection.from;
-    const to = selection.to;
-    const selectedText = state.sliceDoc(from, to) || 'text';
-    const open = attrs ? `<${tag} ${attrs}>` : `<${tag}>`;
-    const close = `</${tag}>`;
-    const insert = `${open}${selectedText}${close}`;
-
-    dispatch(state.update({
-      changes: { from, to, insert },
-      selection: { anchor: from + open.length, head: from + open.length + selectedText.length }
-    }));
+    command(editorView);
     editorView.focus();
-    setActiveDropdown(null);
   };
 
-  const insertTextColor = (color: string) => {
-    wrapHtml('span', `style="color:${color}"`);
-  };
-
-  const insertBgColor = (color: string) => {
-    wrapHtml('span', `style="background-color:${color};padding:0.1em 0.2em;border-radius:3px"`);
-  };
-
-  const insertFontFamily = (font: string) => {
-    if (!font) return;
-    wrapHtml('span', `style="font-family:${font}"`);
-  };
-
-  const handleToolbarFontUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const name = file.name.replace(/\.[^.]+$/, '');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const font: CustomFont = { name, dataUrl: reader.result as string };
-      onFontUploaded?.(font);
-      insertFontFamily(`'${name}', sans-serif`);
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    const name = await onUploadFont?.(file);
+    if (name) style({ 'font-family': `'${name}', sans-serif` });
   };
 
-  const insertFontSize = (size: string) => {
-    if (!size) return;
-    wrapHtml('span', `style="font-size:${size}"`);
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length) onUploadImages(files);
   };
 
-  const insertAlignment = (align: string) => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const from = selection.from;
-    const to = selection.to;
-    const selectedText = state.sliceDoc(from, to) || 'text';
-    const insert = `<div style="text-align:${align}">${selectedText}</div>`;
-
-    dispatch(state.update({
-      changes: { from, to, insert },
-      selection: { anchor: from + `<div style="text-align:${align}">`.length, head: from + `<div style="text-align:${align}">`.length + selectedText.length }
-    }));
-    editorView.focus();
+  /** Closes the menu and returns focus to its button before something else takes over. */
+  const leaveMenu = (action: () => void) => {
+    openMenu?.button.focus();
+    setOpenMenu(null);
+    action();
   };
 
-  const wrapLink = () => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const selectedText = state.sliceDoc(selection.from, selection.to);
-    const text = selectedText || "link";
-    const insert = `[${text}](url)`;
-    dispatch(state.update({
-      changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + text.length + 3, head: selection.from + text.length + 6 }
-    }));
-    editorView.focus();
-  };
+  const menuProps = { button: openMenu?.button as HTMLButtonElement, onClose: closeMenu };
+  const dropdown = { openMenu, onToggle: setOpenMenu };
 
-  const insertImage = () => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const insert = `![alt text](image-url)`;
-    dispatch(state.update({
-      changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + 2, head: selection.from + 10 }
-    }));
-    editorView.focus();
-  };
+  const colorPicker = (label: string, value: string, onChange: (v: string) => void, apply: () => void) => (
+    <Menu {...menuProps} label={label} role="dialog">
+      <div className="px-3 py-2 flex flex-col gap-2">
+        <label className="text-xs font-medium text-subtle">
+          {label}
+          <input
+            type="color"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="block mt-1 w-full h-8 rounded border border-line cursor-pointer"
+            style={{ padding: 0 }}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={apply}
+          className="w-full px-2 py-1 text-xs font-medium bg-blue-600 text-white rounded hover:bg-blue-700"
+        >
+          Apply
+        </button>
+      </div>
+    </Menu>
+  );
 
-  const insertTable = () => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const insert = `\n| Header 1 | Header 2 | Header 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n| Cell 4   | Cell 5   | Cell 6   |\n`;
-    dispatch(state.update({
-      changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + insert.length }
-    }));
-    editorView.focus();
-  };
-
-  const insertPageBreak = () => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const insert = `\n<div class="page-break"></div>\n`;
-    dispatch(state.update({
-      changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + insert.length }
-    }));
-    editorView.focus();
-  };
-
-  const insertLineBreak = () => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const dispatch = editorView.dispatch;
-    const selection = state.selection.main;
-    const insert = '<br>';
-    dispatch(state.update({
-      changes: { from: selection.from, to: selection.to, insert },
-      selection: { anchor: selection.from + insert.length }
-    }));
-    editorView.focus();
-  };
-
-  const insertWorksheetElement = (type: 'space' | 'lines' | 'grid') => {
-    if (!editorView) return;
-    const state = editorView.state;
-    const line = state.doc.lineAt(state.selection.main.from);
-    const insert = `\n:::${type}[5]:::\n`;
-    editorView.dispatch(state.update({
-      changes: { from: line.to, insert },
-      selection: { anchor: line.to + insert.length },
-    }));
-    editorView.focus();
-    setActiveDropdown(null);
-  };
-
-  const handleUndo = () => { if (editorView) { undo(editorView); editorView.focus(); } };
-  const handleRedo = () => { if (editorView) { redo(editorView); editorView.focus(); } };
-
-  const IconButton = ({ icon: Icon, onClick, title, active, className: extraClass, dropdownKey }: any) => {
-    return (
-      <button
-        ref={el => { if (dropdownKey) buttonRefs.current[dropdownKey] = el; }}
-        onClick={(e) => {
-          e.preventDefault();
-          onClick();
-        }}
-        title={title}
-        className={clsx(
-          "p-1.5 rounded-md transition-colors",
-          "focus:outline-none focus:ring-2 focus:ring-blue-500/50",
-          active
-            ? "bg-blue-100 text-blue-700"
-            : "text-gray-600 hover:bg-gray-200 hover:text-gray-900",
-          extraClass
-        )}
-      >
-        <Icon size={16} strokeWidth={2.5} />
-      </button>
-    );
-  };
-
-  const Separator = () => <div className="w-px h-5 bg-gray-300 mx-0.5" />;
-
-  const DropdownButton = ({ label, title, dropdownKey, active }: { label: string; title?: string; dropdownKey: string, active?: boolean }) => {
-    return (
-      <button
-        ref={el => { buttonRefs.current[dropdownKey] = el; }}
-        onClick={() => toggleDropdown(dropdownKey)}
-        title={title}
-        className={clsx(
-          "flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md transition-colors",
-          active ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-200"
-        )}
-      >
-        {label}
-        <ChevronDown size={12} />
-      </button>
-    );
-  };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-0.5 overflow-x-auto p-1.5 bg-white border-b border-gray-200 shadow-sm no-scrollbar relative z-30">
-        
+  const groups = {
+    history: (
+      <>
         {/* Undo / Redo */}
         <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton icon={Undo2} onClick={handleUndo} title="Undo" />
-          <IconButton icon={Redo2} onClick={handleRedo} title="Redo" />
+          <IconButton icon={Undo2} label="Undo" title={tooltip('Undo', 'undo')} onClick={() => history(undo)} />
+          <IconButton icon={Redo2} label="Redo" title={tooltip('Redo', 'redo')} onClick={() => history(redo)} />
         </div>
-
-        <Separator />
-
-        {/* Paragraph Type */}
-        <div className="flex items-center px-0.5">
-          <DropdownButton label="P" title="Paragraph Style" dropdownKey="paragraph" active={activeDropdown === 'paragraph'} />
-        </div>
-
-        <Separator />
-
-        {/* Font family */}
-        <div className="flex items-center px-0.5">
-          <DropdownButton label="Font" title="Font Family" dropdownKey="font" active={activeDropdown === 'font'} />
-        </div>
-
-        {/* Font size */}
-        <div className="flex items-center px-0.5">
-          <DropdownButton label="Size" title="Font Size" dropdownKey="size" active={activeDropdown === 'size'} />
-        </div>
-
-        <Separator />
-
+      </>
+    ),
+    paragraph: (
+      <>
+        <DropdownButton {...dropdown} name="paragraph" title="Paragraph Style">
+          {PARAGRAPH_OPTIONS.find((o) => o.kind === active.block)?.short ?? OTHER_BLOCKS[active.block]}
+        </DropdownButton>
+      </>
+    ),
+    font: (
+      <>
+        <DropdownButton {...dropdown} name="font" title="Font Family">Font</DropdownButton>
+        <DropdownButton {...dropdown} name="size" title="Font Size">Size</DropdownButton>
+      </>
+    ),
+    inline: (
+      <>
         {/* Inline formatting */}
         <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton icon={Bold} onClick={() => executeCommand('**', '**')} title="Bold" />
-          <IconButton icon={Italic} onClick={() => executeCommand('*', '*')} title="Italic" />
-          <IconButton icon={Strikethrough} onClick={() => executeCommand('~~', '~~')} title="Strikethrough" />
-          <IconButton icon={Underline} onClick={() => wrapHtml('u')} title="Underline" />
-          <IconButton icon={Code} onClick={() => executeCommand('`', '`')} title="Inline Code" />
+          {INLINE_BUTTONS.map((b) => (
+            <IconButton
+              key={b.format}
+              icon={b.icon}
+              label={b.label}
+              title={tooltip(b.label, b.format)}
+              active={active.inline.includes(b.format)}
+              onClick={() => format(b.format)}
+            />
+          ))}
         </div>
-
-        <Separator />
-
-        {/* Text Color */}
-        <div className="flex items-center px-0.5">
-          <button
-            ref={el => { buttonRefs.current['textColor'] = el; }}
-            onClick={() => toggleDropdown('textColor')}
-            title="Text Color"
-            className={clsx(
-              "flex items-center gap-0.5 p-1.5 rounded-md text-gray-600 hover:bg-gray-200 hover:text-gray-900 transition-colors",
-              activeDropdown === 'textColor' && "bg-gray-200"
-            )}
-          >
-            <Type size={16} strokeWidth={2.5} />
-            <div className="w-4 h-1 rounded-sm" style={{ backgroundColor: textColor }} />
-          </button>
-        </div>
-
-        {/* Background Color */}
-        <div className="flex items-center px-0.5">
-           <button
-            ref={el => { buttonRefs.current['bgColor'] = el; }}
-            onClick={() => toggleDropdown('bgColor')}
-            title="Background Color"
-            className={clsx(
-              "flex items-center gap-0.5 p-1.5 rounded-md text-gray-600 hover:bg-gray-200 hover:text-gray-900 transition-colors",
-               activeDropdown === 'bgColor' && "bg-gray-200"
-            )}
-          >
-            <Paintbrush size={16} strokeWidth={2.5} />
-            <div className="w-4 h-1 rounded-sm" style={{ backgroundColor: bgColor }} />
-          </button>
-        </div>
-
-        <Separator />
-
+      </>
+    ),
+    color: (
+      <>
+        <DropdownButton {...dropdown} name="textColor" title="Text Color" popup="dialog" chevron={false}>
+          <Type size={16} strokeWidth={2.5} />
+          <span className="block w-4 h-1 rounded-sm" style={{ backgroundColor: textColor }} />
+        </DropdownButton>
+        <DropdownButton {...dropdown} name="bgColor" title="Background Color" popup="dialog" chevron={false}>
+          <Paintbrush size={16} strokeWidth={2.5} />
+          <span className="block w-4 h-1 rounded-sm" style={{ backgroundColor: bgColor }} />
+        </DropdownButton>
+      </>
+    ),
+    align: (
+      <>
         {/* Alignment */}
         <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton icon={AlignLeft} onClick={() => insertAlignment('left')} title="Align Left" />
-          <IconButton icon={AlignCenter} onClick={() => insertAlignment('center')} title="Align Center" />
-          <IconButton icon={AlignRight} onClick={() => insertAlignment('right')} title="Align Right" />
-          <IconButton icon={AlignJustify} onClick={() => insertAlignment('justify')} title="Align Justify" />
+          {ALIGN_BUTTONS.map((b) => (
+            <IconButton key={b.align} icon={b.icon} label={b.label} title={b.label}
+              active={active.align === b.align} onClick={() => align(b.align)} />
+          ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    list: (
+      <>
         {/* Lists */}
         <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton icon={List} onClick={() => executeCommand('-', '', true)} title="Bulleted List" />
-          <IconButton icon={ListOrdered} onClick={() => executeCommand('1.', '', true)} title="Numbered List" />
-          <IconButton icon={CheckSquare} onClick={() => executeCommand('- [ ]', '', true)} title="Task List" />
+          {LIST_BUTTONS.map((b) => (
+            <IconButton key={b.kind} icon={b.icon} label={b.label} title={tooltip(b.label, b.kind)}
+              active={active.block === b.kind} onClick={() => block(b.kind)} />
+          ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    heading: (
+      <>
         {/* Headings */}
         <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton icon={Heading1} onClick={() => executeCommand('#', '', true)} title="Heading 1" />
-          <IconButton icon={Heading2} onClick={() => executeCommand('##', '', true)} title="Heading 2" />
-          <IconButton icon={Heading3} onClick={() => executeCommand('###', '', true)} title="Heading 3" />
+          {HEADING_BUTTONS.map((b) => (
+            <IconButton key={b.kind} icon={b.icon} label={b.label} title={tooltip(b.label, b.kind)}
+              active={active.block === b.kind} onClick={() => block(b.kind)} />
+          ))}
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    insert: (
+      <>
         {/* Insert */}
         <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton icon={Link} onClick={wrapLink} title="Link" />
-          <IconButton icon={Image} onClick={insertImage} title="Image" />
-          <IconButton icon={Upload} onClick={() => onOpenImageManager?.()} title="Upload / Manage Images" />
-          <IconButton icon={Quote} onClick={() => executeCommand('>', '', true)} title="Quote" />
-          <IconButton icon={Table} onClick={insertTable} title="Table" />
-          <IconButton icon={Minus} onClick={() => executeCommand('---\n', '', true)} title="Horizontal Rule" />
-          <IconButton icon={Superscript} onClick={() => wrapHtml('sup')} title="Superscript" />
-          <IconButton icon={Subscript} onClick={() => wrapHtml('sub')} title="Subscript" />
+          <IconButton icon={Link} label="Link" title={tooltip('Link', 'link')} onClick={() => run(toggleLink)} />
+          <DropdownButton {...dropdown} name="image" title="Image">
+            <Image size={16} strokeWidth={2.5} />
+          </DropdownButton>
+          <IconButton icon={Quote} label="Quote" title="Quote" active={active.block === 'quote'} onClick={() => block('quote')} />
+          <IconButton icon={Table} label="Table" title="Table" onClick={() => run((s) => insertBlock(s, TABLE, 'Header 1'))} />
+          <IconButton icon={Minus} label="Horizontal line" title="Horizontal line" onClick={() => run((s) => insertBlock(s, '---'))} />
+          <IconButton icon={Superscript} label="Superscript" title="Superscript"
+            active={active.inline.includes('sup')} onClick={() => format('sup')} />
+          <IconButton icon={Subscript} label="Subscript" title="Subscript"
+            active={active.inline.includes('sub')} onClick={() => format('sub')} />
         </div>
-
-        <Separator />
-
+      </>
+    ),
+    page: (
+      <>
         {/* Orientation / Word Wrap / Page Break / Line Break */}
         <div className="flex items-center gap-0.5 px-0.5">
           <select
             value={orientation ?? 'portrait'}
             onChange={(e) => onOrientationChange?.(e.target.value as 'portrait' | 'landscape')}
             title="Page Orientation"
-            className="text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 border-0 rounded-md px-1.5 py-1 outline-none cursor-pointer transition-colors"
+            aria-label="Page Orientation"
+            className="text-xs font-medium text-muted bg-sunken hover:bg-line border-0 rounded-md px-1.5 py-1 cursor-pointer transition-colors"
           >
             <option value="portrait">Portrait</option>
             <option value="landscape">Landscape</option>
           </select>
-          <IconButton icon={WrapText} onClick={() => onToggleWordWrap?.()} title={wordWrap ? 'Disable Word Wrap' : 'Enable Word Wrap'} active={wordWrap} />
-          <IconButton icon={FileText} onClick={insertPageBreak} title="Insert Page Break" />
-          <IconButton icon={CornerDownRight} onClick={insertLineBreak} title="Insert Line Break" />
+          <IconButton icon={WrapText} label="Word wrap" title={wordWrap ? 'Disable Word Wrap' : 'Enable Word Wrap'}
+            active={wordWrap} onClick={() => onToggleWordWrap?.()} />
+          <IconButton icon={FileText} label="Page break" title="Insert Page Break"
+            onClick={() => run((s) => insertBlock(s, '<div class="page-break"></div>'))} />
+          <IconButton icon={CornerDownRight} label="Line break" title="Insert Line Break" onClick={() => run(insertLineBreak)} />
         </div>
+      </>
+    ),
+    worksheet: (
+      <>
+        <DropdownButton {...dropdown} name="worksheet" title="Insert Worksheet Element">
+          <Grid3x3 size={16} strokeWidth={2.5} />
+        </DropdownButton>
+      </>
+    ),
+  };
+  // Where only a part of the row is visible, the most used buttons come first.
+  const order: (keyof typeof groups)[] = isNarrow
+    ? ['history', 'inline', 'heading', 'list', 'insert', 'paragraph', 'font', 'color', 'align', 'page', 'worksheet']
+    : ['history', 'paragraph', 'font', 'inline', 'color', 'align', 'list', 'heading', 'insert', 'page', 'worksheet'];
 
-        <Separator />
-
-        {/* Worksheet elements */}
-        <div className="flex items-center gap-0.5 px-0.5">
-          <IconButton
-            icon={Grid3x3}
-            onClick={() => toggleDropdown('worksheet')}
-            title="Insert Worksheet Element"
-            dropdownKey="worksheet"
-            active={activeDropdown === 'worksheet'}
-          />
+  return (
+    <>
+      <div className="relative z-30 bg-surface border-b border-line shadow-sm">
+        <div
+          ref={row}
+          role="group"
+          aria-label="Formatting"
+          className="flex items-center gap-0.5 p-1.5 [&>*]:flex-shrink-0 flex-nowrap overflow-x-auto overscroll-contain lg:flex-wrap lg:overflow-visible"
+        >
+          {order.map((name, i) => (
+            <React.Fragment key={name}>
+              {i > 0 && <Separator />}
+              {groups[name]}
+            </React.Fragment>
+          ))}
         </div>
+        {more.left && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface to-transparent" />}
+        {more.right && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface to-transparent" />}
       </div>
 
-      {/* Render Dropdowns via Portal */}
-      {activeDropdown && (
-        <Portal>
-          <div
-            id="toolbar-active-dropdown"
-            className="fixed bg-white border border-gray-200 rounded-lg shadow-xl z-[9999] py-1 max-h-60 overflow-y-auto min-w-[160px]"
-            style={{
-              top: getDropdownPosition(activeDropdown).top,
-              left: getDropdownPosition(activeDropdown).left,
-            }}
-          >
-            {activeDropdown === 'paragraph' && (
-              PARAGRAPH_OPTIONS.map((opt) => (
-                <button
-                  key={opt.label}
-                  onClick={() => executeCommand(opt.prefix, '', opt.blockMode)}
-                  className="block w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  {opt.label}
-                </button>
-              ))
-            )}
-            
-            {activeDropdown === 'font' && (
-              <>
-                {FONT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.label}
-                    onClick={() => insertFontFamily(opt.value)}
-                    className="block w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                    style={opt.value ? { fontFamily: opt.value } : undefined}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-                {(customFonts?.length ?? 0) > 0 && (
-                  <>
-                    <div className="mx-2 my-1 border-t border-gray-200" />
-                    {customFonts!.map((cf) => (
-                      <button
-                        key={cf.name}
-                        onClick={() => insertFontFamily(`'${cf.name}', sans-serif`)}
-                        className="block w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                        style={{ fontFamily: `'${cf.name}', sans-serif` }}
-                      >
-                        {cf.name}
-                      </button>
-                    ))}
-                  </>
-                )}
-                <div className="mx-2 my-1 border-t border-gray-200" />
-                <button
-                  onClick={() => { setActiveDropdown(null); toolbarFontUploadRef.current?.click(); }}
-                  className="flex items-center gap-2 w-full px-3 py-1.5 text-sm text-indigo-600 hover:bg-indigo-50"
-                >
-                  <Upload size={13} />
-                  Upload font…
-                </button>
-              </>
-            )}
-
-            {activeDropdown === 'size' && (
-              SIZE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.label}
-                  onClick={() => insertFontSize(opt.value)}
-                  className="block w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  {opt.label}
-                </button>
-              ))
-            )}
-
-            {activeDropdown === 'textColor' && (
-              <div className="p-3 flex flex-col gap-2">
-                <label className="text-xs font-medium text-gray-500">Text Color</label>
-                <input
-                  type="color"
-                  value={textColor}
-                  onChange={(e) => setTextColor(e.target.value)}
-                  className="w-full h-8 rounded border border-gray-200 cursor-pointer"
-                  style={{ padding: 0 }}
-                />
-                <button
-                  onClick={() => { insertTextColor(textColor); setActiveDropdown(null); }}
-                  className="w-full px-2 py-1 text-xs font-medium bg-blue-600 text-white rounded hover:bg-blue-700"
-                >
-                  Apply
-                </button>
-              </div>
-            )}
-
-            {activeDropdown === 'bgColor' && (
-              <div className="p-3 flex flex-col gap-2">
-                <label className="text-xs font-medium text-gray-500">Highlight Color</label>
-                <input
-                  type="color"
-                  value={bgColor}
-                  onChange={(e) => setBgColor(e.target.value)}
-                  className="w-full h-8 rounded border border-gray-200 cursor-pointer"
-                  style={{ padding: 0 }}
-                />
-                <button
-                  onClick={() => { insertBgColor(bgColor); setActiveDropdown(null); }}
-                  className="w-full px-2 py-1 text-xs font-medium bg-blue-600 text-white rounded hover:bg-blue-700"
-                >
-                  Apply
-                </button>
-              </div>
-            )}
-
-            {activeDropdown === 'worksheet' && (
-              <>
-                <div className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wide border-b border-gray-100">
-                  Worksheet Elements
-                </div>
-                <button
-                  onClick={() => insertWorksheetElement('space')}
-                  className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  <Square size={13} className="flex-shrink-0 text-gray-400" />
-                  <div>
-                    <div className="text-xs font-medium">Leerer Platz</div>
-                    <div className="text-xs text-gray-400">Empty space</div>
-                  </div>
-                </button>
-                <button
-                  onClick={() => insertWorksheetElement('lines')}
-                  className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  <AlignJustify size={13} className="flex-shrink-0 text-gray-400" />
-                  <div>
-                    <div className="text-xs font-medium">Zeilen</div>
-                    <div className="text-xs text-gray-400">Ruled lines</div>
-                  </div>
-                </button>
-                <button
-                  onClick={() => insertWorksheetElement('grid')}
-                  className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  <Grid3x3 size={13} className="flex-shrink-0 text-gray-400" />
-                  <div>
-                    <div className="text-xs font-medium">Karo-Muster</div>
-                    <div className="text-xs text-gray-400">Graph paper grid</div>
-                  </div>
-                </button>
-              </>
-            )}
-
-          </div>
-        </Portal>
+      {openMenu?.name === 'paragraph' && (
+        <Menu {...menuProps} label="Paragraph style">
+          {PARAGRAPH_OPTIONS.map((opt) => (
+            <MenuItem key={opt.kind} onClick={() => block(opt.kind)}>{opt.label}</MenuItem>
+          ))}
+        </Menu>
       )}
 
-      {/* Hidden file input for font upload — always mounted so click() works after dropdown closes */}
-      <input
-        ref={toolbarFontUploadRef}
-        type="file"
-        accept=".ttf,.otf,.woff,.woff2"
-        className="hidden"
-        onChange={handleToolbarFontUpload}
-      />
+      {openMenu?.name === 'font' && (
+        <Menu {...menuProps} label="Font family">
+          {FONT_OPTIONS.map((opt) => (
+            <MenuItem key={opt.label} style={opt.value ? { fontFamily: opt.value } : undefined}
+              onClick={() => style({ 'font-family': opt.value })}>
+              {opt.label}
+            </MenuItem>
+          ))}
+          {(customFonts?.length ?? 0) > 0 && <MenuSeparator />}
+          {customFonts?.map((font) => (
+            <MenuItem key={font.name} style={{ fontFamily: `'${font.name}', sans-serif` }}
+              onClick={() => style({ 'font-family': `'${font.name}', sans-serif` })}>
+              {font.name}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem icon={<Upload size={13} />} onClick={() => leaveMenu(() => fontInputRef.current?.click())}>
+            Upload font…
+          </MenuItem>
+        </Menu>
+      )}
+
+      {openMenu?.name === 'size' && (
+        <Menu {...menuProps} label="Font size">
+          {SIZE_OPTIONS.map((opt) => (
+            <MenuItem key={opt.label} onClick={() => style({ 'font-size': opt.value })}>{opt.label}</MenuItem>
+          ))}
+        </Menu>
+      )}
+
+      {openMenu?.name === 'textColor' &&
+        colorPicker('Text color', textColor, setTextColor, () => style({ color: textColor }))}
+      {openMenu?.name === 'bgColor' &&
+        colorPicker('Highlight color', bgColor, setBgColor, () => style({ 'background-color': bgColor, ...HIGHLIGHT_STYLE }))}
+
+      {openMenu?.name === 'image' && (
+        <Menu {...menuProps} label="Image">
+          <MenuItem icon={<Upload size={13} />} onClick={() => leaveMenu(() => imageInputRef.current?.click())}>
+            Upload image
+          </MenuItem>
+          <MenuItem icon={<Globe size={13} />} onClick={() => run(insertImageLink)}>From web address</MenuItem>
+          <MenuItem icon={<Images size={13} />} onClick={() => leaveMenu(() => onOpenImageManager?.())}>
+            Manage images
+          </MenuItem>
+        </Menu>
+      )}
+
+      {openMenu?.name === 'worksheet' && (
+        <Menu {...menuProps} label="Worksheet elements">
+          <div role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-subtle uppercase tracking-wide border-b border-line-soft">
+            Worksheet Elements
+          </div>
+          {WORKSHEET_OPTIONS.map(({ type, label, icon: Icon }) => (
+            <MenuItem key={type} icon={<Icon size={13} className="flex-shrink-0 text-subtle" />}
+              onClick={() => run((s) => insertBlock(s, `:::${type}[5]:::`))}>
+              {label}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+
+      {/* Always mounted, so that they can be clicked after the menu has closed. */}
+      <input ref={fontInputRef} type="file" accept=".ttf,.otf,.woff,.woff2" className="hidden" onChange={handleFontUpload} />
+      <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple className="hidden" onChange={handleImageUpload} />
     </>
   );
 };
+
+export const Toolbar = React.memo(ToolbarComponent);

@@ -1,7 +1,10 @@
 import DOMPurify from 'dompurify';
-import mermaid from 'mermaid';
+import { cachedDiagram, rememberDiagram } from './diagramCache';
+import { isLoadError, loadKatex, loadMermaid } from './lazyModules';
 import { CALLOUT_TYPES, resolveCalloutType, StyleSettings, DEFAULT_STYLE_SETTINGS } from './styleSettings';
 import { preprocessMarkdown as preprocessMarkdownCore } from './markdownPreprocess';
+import { loadDocumentFonts } from './fontFaces';
+import { blockElement, diagramLoadsRemote, hideReferrer, showBlockedImages, stripRemote } from './remoteContent';
 
 // KaTeX-specific tags and attributes that DOMPurify must allow
 const KATEX_TAGS = [
@@ -26,7 +29,7 @@ const ALLOWED_ATTR = [
   'columnlines', 'rowlines', 'frame', 'framespacing',
   'equalrows', 'equalcolumns', 'side',
   'style', 'class', 'id', 'aria-hidden',
-  'data-callout', 'data-callout-type', 'data-protected',
+  'data-callout', 'data-callout-type',
   'color', // for <font color>
   'size',  // for <font size>
   'face',  // for <font face>
@@ -34,14 +37,6 @@ const ALLOWED_ATTR = [
 
 // Keep DOMPurify's safe defaults while explicitly allowing mkimg: internal URLs.
 const ALLOWED_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|mkimg):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
-
-// Initialize mermaid
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'loose',
-  fontFamily: 'Inter, sans-serif',
-});
 
 /**
  * Pre-processes raw markdown to handle ==highlight== syntax.
@@ -54,53 +49,43 @@ export function preprocessMarkdown(markdown: string): string {
   return preprocessMarkdownCore(markdown);
 }
 
+// An instance of its own: Mermaid also uses DOMPurify, and its calls must not be changed.
+let purifier: ReturnType<typeof DOMPurify> | undefined;
+let blocking = false;
+
+function getPurifier() {
+  if (purifier) return purifier;
+  purifier = DOMPurify(window);
+  purifier.addHook('afterSanitizeAttributes', (node) => {
+    if (!blocking) return hideReferrer(node);
+    blockElement(node);
+    // Checked when the diagram is drawn, on the exact text that is drawn.
+    if (node.localName === 'code' && node.classList.contains('language-mermaid')) {
+      node.setAttribute('data-block-remote', '');
+    }
+  });
+  return purifier;
+}
+
 /**
  * Sanitizes raw HTML string using DOMPurify.
  * This MUST run in a browser environment (Main Thread) where DOM is available.
- * 
- * Mermaid and math code blocks are protected from sanitization because they
- * contain syntax (like -->) that DOMPurify misinterprets as HTML.
- * 
+ *
+ * Everything is sanitized, without exceptions: diagram and math sources are
+ * escaped text, so syntax such as --> survives. Style elements are removed: they
+ * can load files and would restyle the app itself.
+ *
  * @param rawHtml Unsafe HTML string
+ * @param blockRemote Set to load nothing from other servers
  * @returns Sanitized HTML string
  */
-export function sanitizeHtml(rawHtml: string): string {
+export function sanitizeHtml(rawHtml: string, blockRemote = false): string {
   if (typeof window === 'undefined') return rawHtml; // Safety for SSR/Node
-
-  // 1. Extract code blocks that DOMPurify would destroy
-  //    Mermaid code contains --> which looks like HTML to DOMPurify
-  const placeholders: Map<string, string> = new Map();
-  let counter = 0;
-
-  const protectedHtml = rawHtml.replace(
-    /<pre><code class="language-(mermaid|math[^"]*)">([\s\S]*?)<\/code><\/pre>/g,
-    (_match, lang, content) => {
-      const id = `__PROTECTED_BLOCK_${counter++}__`;
-      placeholders.set(id, `<pre><code class="language-${lang}">${content}</code></pre>`);
-      // Wrap in <div> to prevent DOMPurify from nesting placeholder inside <p>
-      // (which would make the restored <pre> invalid HTML: <p><pre>...</pre></p>)
-      return `<div data-protected="${id}"></div>`;
-    }
-  );
-
-  // 2. Sanitize the rest
-  let clean = DOMPurify.sanitize(protectedHtml, {
-    ADD_TAGS: KATEX_TAGS,
-    ADD_ATTR: ALLOWED_ATTR,
-    ALLOWED_URI_REGEXP,
+  blocking = blockRemote;
+  return getPurifier().sanitize(rawHtml, {
+    ADD_TAGS: KATEX_TAGS, ADD_ATTR: ALLOWED_ATTR, ALLOWED_URI_REGEXP, FORBID_TAGS: ['style'],
   });
-
-  // 3. Restore protected blocks by replacing the <div> placeholders
-  placeholders.forEach((original, id) => {
-    clean = clean.replace(`<div data-protected="${id}"></div>`, original);
-  });
-
-  return clean;
 }
-
-import renderMathInElement from 'katex/contrib/auto-render';
-import katex from 'katex';
-import 'katex/dist/katex.min.css';
 
 function hexToRgba(hex: string, alpha: number): string | null {
   const cleaned = hex.trim().replace('#', '');
@@ -121,23 +106,15 @@ function hexToRgba(hex: string, alpha: number): string | null {
  * Looks for elements with class `math-inline` and `math-display` produced by remark-math + remark-rehype.
  * 
  * Must run on the main thread where DOM is available.
- * 
+ * KaTeX is only loaded if there is math.
+ *
  * @param container The DOM element containing the HTML to process
  */
-export function renderMathInContainer(container: HTMLElement): void {
+export async function renderMathInContainer(container: HTMLElement): Promise<void> {
+  if (!container.querySelector('code.math-inline, code.math-display')) return;
+  const katex = await loadKatex();
   try {
-    // 1. Use auto-render for delimiters if they exist in text nodes (less likely with remark-math but good fallback)
-    renderMathInElement(container, {
-      delimiters: [
-        { left: '$$', right: '$$', display: true },
-        { left: '$', right: '$', display: false },
-        { left: '\\(', right: '\\)', display: false },
-        { left: '\\[', right: '\\]', display: true }
-      ],
-      throwOnError: false,
-    });
-
-    // 2. Explicitly handle remark-math output which puts math in <code> tags
+    // Explicitly handle remark-math output which puts math in <code> tags
     // remark-math + remark-rehype produces:
     //   Inline: <code class="language-math math-inline">...</code>
     //   Block:  <pre><code class="language-math math-display">...</code></pre>
@@ -179,6 +156,39 @@ export function renderMathInContainer(container: HTMLElement): void {
   }
 }
 
+/** Expands worksheet placeholders into rows. Rows stay separate blocks so they can break across pages. */
+export function renderWorksheets(container: HTMLElement): void {
+  container.querySelectorAll<HTMLElement>('.md-ws-lines, .md-ws-grid').forEach((el) => {
+    const rows = Math.min(500, Math.max(1, Number(el.dataset.wsRows) || 1));
+    const row = document.createElement('div');
+    row.className = 'md-ws-row';
+    if (el.classList.contains('md-ws-grid')) {
+      const cells = Array.from({ length: 100 }, (_, i) => `M${i + 1} 0V1`).join('');
+      row.innerHTML = `<svg viewBox="0 0 100 1" preserveAspectRatio="xMinYMin slice" aria-hidden="true"><path d="${cells}"/></svg>`;
+    }
+    el.replaceChildren(...Array.from({ length: rows }, () => row.cloneNode(true)));
+  });
+  container.querySelectorAll<HTMLElement>('.md-ws-space').forEach((el) => {
+    el.style.setProperty('--ws-rows', String(Number(el.dataset.wsRows) || 1));
+  });
+}
+
+/** Moves the paragraph's nodes into "first line" and "everything after the first line break". */
+function splitAtFirstLineBreak(p: Element): { title: DocumentFragment; body: DocumentFragment } {
+  const title = document.createDocumentFragment();
+  const body = document.createDocumentFragment();
+  let target = title;
+  for (const node of Array.from(p.childNodes)) {
+    if (target === title && node.nodeName === 'BR') { target = body; continue; }
+    const at = target === title && node.nodeType === Node.TEXT_NODE ? node.textContent!.indexOf('\n') : -1;
+    if (at < 0) { target.append(node); continue; }
+    title.append(node.textContent!.slice(0, at));
+    target = body;
+    body.append(node.textContent!.slice(at + 1));
+  }
+  return { title, body };
+}
+
 /**
  * Transforms blockquote elements that use Obsidian callout syntax
  * (e.g. > [!note] Title) into styled callout HTML structures.
@@ -195,13 +205,16 @@ export function transformCallouts(container: HTMLElement, settings?: StyleSettin
     const firstP = bq.querySelector('p:first-child');
     if (!firstP) return;
 
-    const textContent = firstP.textContent || '';
-    // Match [!type] or [!type] Title on the text content (not innerHTML)
-    const calloutMatch = textContent.match(/^\s*\[!([\w-]+)\]\s*(.*)/);
-    if (!calloutMatch) return;
+    // The marker is always at the start of the first text node.
+    const markerNode = firstP.firstChild;
+    const calloutMatch = markerNode?.nodeType === Node.TEXT_NODE
+      ? markerNode.textContent!.match(/^\s*\[!([\w-]+)\][ \t]*/)
+      : null;
+    if (!markerNode || !calloutMatch) return;
+    markerNode.textContent = markerNode.textContent!.slice(calloutMatch[0].length);
+    const { title, body } = splitAtFirstLineBreak(firstP);
 
     const rawType = calloutMatch[1];
-    const titleText = calloutMatch[2]?.trim() || '';
     const resolvedType = resolveCalloutType(rawType);
     const typeDef = CALLOUT_TYPES[resolvedType] || CALLOUT_TYPES.note;
 
@@ -217,17 +230,20 @@ export function transformCallouts(container: HTMLElement, settings?: StyleSettin
     callout.style.borderLeftColor = color;
     callout.style.backgroundColor = hexToRgba(color, 0.05) || '#f8fafc';
 
-    // Title — use the extracted title or the type name capitalized
-    const displayTitle = titleText || resolvedType.charAt(0).toUpperCase() + resolvedType.slice(1);
+    // Title: the first line, or the type name capitalized
     const titleDiv = document.createElement('div');
     titleDiv.className = 'callout-title';
     titleDiv.style.color = color;
     titleDiv.style.backgroundColor = hexToRgba(color, 0.1) || '#eef2ff';
     titleDiv.style.borderBottomColor = hexToRgba(color, 0.15) || color;
-    titleDiv.innerHTML = `
-      <span class="callout-icon">${typeDef.icon}</span>
-      <span class="callout-title-text">${displayTitle}</span>
-    `;
+    const icon = document.createElement('span');
+    icon.className = 'callout-icon';
+    icon.textContent = typeDef.icon;
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'callout-title-text';
+    if (title.textContent?.trim()) titleSpan.append(title);
+    else titleSpan.textContent = resolvedType.charAt(0).toUpperCase() + resolvedType.slice(1);
+    titleDiv.append(icon, titleSpan);
 
     // Content — everything after the first [!type] line
     const contentDiv = document.createElement('div');
@@ -237,17 +253,10 @@ export function transformCallouts(container: HTMLElement, settings?: StyleSettin
     const children = Array.from(bq.childNodes);
     children.forEach((child) => {
       if (child === firstP) {
-        // The first paragraph contained the [!type] marker — check for remaining lines
-        // The innerHTML might have content after the [!type] Title line (separated by <br>)
-        const html = firstP.innerHTML;
-        // Remove everything up to and including the [!type] Title part
-        // Handle both plain text and HTML with <br> line breaks
-        const stripped = html
-          .replace(/^\s*\[![\w-]+\]\s*[^\n<]*(?:<br\s*\/?>)?/i, '')
-          .trim();
-        if (stripped) {
+        // Keep the lines that followed the title in the same paragraph
+        if (body.textContent?.trim() || body.querySelector('img')) {
           const p = document.createElement('p');
-          p.innerHTML = stripped;
+          p.append(body);
           contentDiv.appendChild(p);
         }
       } else if (child.nodeType === 1) {
@@ -287,18 +296,52 @@ export async function renderMermaidDiagrams(container: HTMLElement): Promise<voi
     const source = block.textContent || '';
     if (!source.trim()) continue;
 
+    const blockRemote = block.hasAttribute('data-block-remote');
+    if (blockRemote && diagramLoadsRemote(source)) {
+      const note = document.createElement('div');
+      note.className = 'remote-blocked';
+      note.setAttribute('data-blocked-remote', 'Diagram with images from other websites');
+      note.textContent = 'Diagram not drawn: it loads images from other websites.';
+      pre.replaceWith(note);
+      continue;
+    }
+
+    const id = `mermaid-${Date.now()}-${mermaidIdCounter++}`;
     try {
-      const id = `mermaid-${Date.now()}-${mermaidIdCounter++}`;
-      const { svg } = await mermaid.render(id, source.trim());
+      let svg = cachedDiagram(source.trim(), id);
+      if (svg === undefined) {
+        const mermaid = await loadMermaid();
+        // Mermaid measures the labels, so their font has to be there.
+        await loadDocumentFonts(document.fonts, source);
+        // A diagram that cannot be drawn leaves an error graphic in the page, so it is checked first.
+        await mermaid.parse(source.trim());
+        svg = (await mermaid.render(id, source.trim())).svg;
+        rememberDiagram(source.trim(), id, svg);
+      }
       
       const wrapper = document.createElement('div');
       wrapper.className = 'mermaid-diagram';
-      wrapper.innerHTML = svg;
+      // A template loads nothing while the diagram is checked.
+      const template = document.createElement('template');
+      template.innerHTML = svg;
+      if (blockRemote) stripRemote(template.content);
+      wrapper.append(template.content);
 
       pre.replaceWith(wrapper);
     } catch (err) {
+      // Not the diagram's fault, so it is not reported as one.
+      if (isLoadError(err)) {
+        document.getElementById(`d${id}`)?.remove();
+        throw err;
+      }
       console.warn('Mermaid render failed:', err);
-      // Leave the code block as-is on failure
+      // The code block stays, with the problem above it.
+      document.getElementById(`d${id}`)?.remove();
+      const note = document.createElement('div');
+      note.className = 'diagram-error';
+      // Always as text: the message can contain document text.
+      note.textContent = `Diagram error: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`;
+      pre.before(note);
     }
   }
 }
@@ -560,6 +603,15 @@ export function normalizeTableCellLineBreaks(container: HTMLElement): void {
   });
 }
 
+/** Marks finished tasks, so that styles do not need :has(), which Paged.js cannot handle. */
+export function markCheckedTasks(container: HTMLElement): void {
+  container.querySelectorAll('li.task-list-item').forEach((item) => {
+    // In a list with empty lines between items, the checkbox sits inside a paragraph.
+    const box = item.querySelector(':scope > input[type="checkbox"], :scope > p:first-child > input[type="checkbox"]');
+    item.classList.toggle('task-checked', !!box?.hasAttribute('checked'));
+  });
+}
+
 /**
  * Full post-processing pipeline for rendered HTML.
  * Runs all DOM transformations: callouts, mermaid, code labels, math.
@@ -575,10 +627,16 @@ export async function postProcessHtml(
   // Order matters: table normalization first (structural, independent of
   // other transforms), then callouts (transform blockquotes), then mermaid,
   // then code labels, then math.
+  showBlockedImages(container);
   normalizeTablesForPagination(container, settings?.tableRepeatHeader ?? true);
   normalizeTableCellLineBreaks(container);
+  renderWorksheets(container);
+  markCheckedTasks(container);
   transformCallouts(container, settings);
-  await renderMermaidDiagrams(container);
+  // Everything else is still done if the diagrams cannot be loaded.
+  let diagramError: unknown;
+  await renderMermaidDiagrams(container).catch((error) => { diagramError = error; });
   addCodeLanguageLabels(container, settings);
-  renderMathInContainer(container);
+  await renderMathInContainer(container);
+  if (diagramError) throw diagramError;
 }

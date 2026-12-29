@@ -17,8 +17,6 @@ export function toPagedContent(wrapper: HTMLElement): DocumentFragment {
 }
 
 export const PAGED_TABLE_CSS = `
-  :is(.prose-preview, .pagedjs_page_content) tbody.md-row-last td { border-bottom: none; }
-  :is(.prose-preview, .pagedjs_page_content) tbody.md-row-even td { background-color: var(--md-table-stripe-bg, #fafbfc); }
   .pagedjs_page_content table.md-table-fit-1 { font-size: 0.85em; }
   .pagedjs_page_content table.md-table-fit-1 :is(th, td) { padding: 6px 8px; }
   .pagedjs_page_content table.md-table-fit-2 { font-size: 0.7em; }

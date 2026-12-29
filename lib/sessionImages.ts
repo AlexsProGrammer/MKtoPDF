@@ -17,30 +17,6 @@ export interface SessionImageAsset {
   objectUrl: string;
 }
 
-export interface StoredImageAsset {
-  id: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  createdAt: number;
-  dataUrl: string;
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Failed to encode image to data URL.'));
-      }
-    };
-    reader.onerror = () => reject(reader.error || new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function buildInternalImageUrl(id: string): string {
   return `${INTERNAL_IMAGE_PREFIX}${id}`;
 }
@@ -48,7 +24,7 @@ export function buildInternalImageUrl(id: string): string {
 export function parseInternalImageId(url: string): string | null {
   if (!url) return null;
 
-  let rawId = '';
+  let rawId: string;
   if (url.startsWith(INTERNAL_IMAGE_PREFIX)) {
     rawId = url.slice(INTERNAL_IMAGE_PREFIX.length);
   } else if (url.startsWith('mkimg:/')) {
@@ -61,7 +37,13 @@ export function parseInternalImageId(url: string): string | null {
 
   // Normalization handles browser/parser URL canonicalization differences.
   const withoutQueryHash = rawId.split('#')[0].split('?')[0];
-  const normalized = decodeURIComponent(withoutQueryHash)
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(withoutQueryHash);
+  } catch {
+    return null;
+  }
+  const normalized = decoded
     .replace(/^\/\/+/, '')
     .replace(/^\/+/, '')
     .replace(/\/+$/, '')
@@ -88,41 +70,31 @@ export function validateImageFile(file: File): string | null {
   return null;
 }
 
-export async function createSessionImageAsset(file: File): Promise<SessionImageAsset> {
-  const id = typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-  const dataUrl = await fileToDataUrl(file);
-
-  return {
-    id,
-    name: file.name,
-    mimeType: file.type,
-    size: file.size,
-    createdAt: Date.now(),
-    objectUrl: dataUrl,
-  };
+/** The files of a paste or drop, divided into images that can be stored and everything else. */
+export function splitImageFiles(data: DataTransfer | null): { images: File[]; others: File[] } {
+  const files = Array.from(data?.files ?? []);
+  const images = files.filter((file) => SUPPORTED_IMAGE_MIME_TYPES.has(file.type));
+  return { images, others: files.filter((file) => !images.includes(file)) };
 }
 
-/** Create an asset with a specific ID — used when restoring an image that was referenced by a saved mkimg:// link. */
-export async function createSessionImageAssetWithId(id: string, file: File): Promise<SessionImageAsset> {
-  const dataUrl = await fileToDataUrl(file);
-  return {
-    id,
-    name: file.name,
-    mimeType: file.type,
-    size: file.size,
-    createdAt: Date.now(),
-    objectUrl: dataUrl,
-  };
+/** Pasted screenshots are all called "image.png", so they get the date and time instead. */
+export function nameScreenshot(file: File, now = new Date()): File {
+  if (!/^(image\.\w+)?$/.test(file.name)) return file;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const time = `${two(now.getHours())}.${two(now.getMinutes())}.${two(now.getSeconds())}`;
+  const extension = file.type.split('/')[1] ?? 'png';
+  return new File([file], `Screenshot ${date} ${time}.${extension}`, { type: file.type });
 }
+
+/** A file name as the description of an image. Brackets would end it early. */
+export const imageAltText = (name: string) => name.replace(/\.[^/.]+$/, '').replace(/[[\]]/g, '') || 'alt text';
 
 /** Return the set of unique mkimg IDs referenced anywhere in the given markdown string. */
 export function extractMkimgIds(markdownText: string): string[] {
   const ids = new Set<string>();
   // Match mkimg:// followed by UUID characters (handles browser URL normalization)
-  const pattern = /mkimg:\/+([a-zA-Z0-9_\-]+)/g;
+  const pattern = /mkimg:\/+([a-zA-Z0-9_-]+)/g;
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(markdownText)) !== null) {
     ids.add(m[1]);
@@ -130,30 +102,38 @@ export function extractMkimgIds(markdownText: string): string[] {
   return Array.from(ids);
 }
 
-export function serializeImagesForStorage(images: SessionImageAsset[]): StoredImageAsset[] {
-  return images
-    .filter((img) => img.objectUrl.startsWith('data:'))
-    .map((img) => ({
-      id: img.id,
-      name: img.name,
-      mimeType: img.mimeType,
-      size: img.size,
-      createdAt: img.createdAt,
-      dataUrl: img.objectUrl,
-    }));
+const describeImage = (img: HTMLImageElement) => img.getAttribute('alt') || img.getAttribute('src') || 'Image';
+
+/** Names of the images in the document that are not in the image store. */
+export function findMissingImages(container: HTMLElement, imageSourceMap: Record<string, string>): string[] {
+  return Array.from(container.querySelectorAll('img'))
+    .filter((img) => {
+      const id = getInternalImageIdFromElement(img);
+      return !!id && !imageSourceMap[id];
+    })
+    .map(describeImage);
 }
 
-export function restoreImagesFromStorage(images: StoredImageAsset[]): SessionImageAsset[] {
-  return images
-    .filter((img) => typeof img.dataUrl === 'string' && img.dataUrl.startsWith('data:'))
-    .map((img) => ({
-      id: img.id,
-      name: img.name,
-      mimeType: img.mimeType,
-      size: img.size,
-      createdAt: img.createdAt,
-      objectUrl: img.dataUrl,
-    }));
+/** Names of the images that do not load, in document order. Stored images must be replaced first. */
+export async function findBrokenImages(container: HTMLElement, timeoutMs = 5000): Promise<string[]> {
+  const results = await Promise.all(
+    Array.from(container.querySelectorAll('img'), async (img) => {
+      const src = img.getAttribute('src');
+      // Images that are not stored are reported by findMissingImages.
+      if (!src || parseInternalImageId(src)) return null;
+      const probe = new Image();
+      probe.referrerPolicy = 'no-referrer';
+      const loaded = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), timeoutMs);
+        const done = (ok: boolean) => { clearTimeout(timer); resolve(ok); };
+        probe.onload = () => done(true);
+        probe.onerror = () => done(false);
+        probe.src = src;
+      });
+      return loaded ? null : describeImage(img);
+    }),
+  );
+  return results.filter((name): name is string => name !== null);
 }
 
 export function replaceInternalImageSources(
@@ -198,7 +178,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 async function sourceToDataUrl(src: string): Promise<string> {
-  const response = await fetch(src);
+  const response = await fetch(src, { referrerPolicy: 'no-referrer' });
   const blob = await response.blob();
   return blobToDataUrl(blob);
 }

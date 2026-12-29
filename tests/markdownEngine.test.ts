@@ -17,7 +17,7 @@ describe('Markdown Engine', () => {
   it('should render basic markdown correctly', async () => {
     const input = '# Hello World';
     const output = await processMarkdown(input);
-    expect(output).toContain('<h1>Hello World</h1>');
+    expect(output).toContain('<h1 id="md-h-hello-world">Hello World</h1>');
   });
 
   it('should render GFM tables', async () => {
@@ -210,6 +210,51 @@ describe('Markdown Engine', () => {
       expect(output).toContain('$cost');
       // Should NOT have math operators (∗ from **asterisks** in math context)
       expect(output).not.toContain('∗');
+    });
+  });
+
+  describe('Script injection', () => {
+    const payload = '<img src=x onerror="x()">';
+    const render = async (markdown: string) => {
+      const container = document.createElement('div');
+      container.innerHTML = await processMarkdown(markdown);
+      transformCallouts(container);
+      return container;
+    };
+
+    it.each([
+      ['a mermaid block', `<pre><code class="language-mermaid">${payload}</code></pre>`],
+      ['a math block', `<pre><code class="language-math">${payload}</code></pre>`],
+      ['a callout title in code', `> [!note] \`${payload}\``],
+      ['an escaped callout title', '> [!note] &lt;img src=x onerror="x()"&gt;'],
+    ])('should not create a script handler from %s', async (_name, markdown) => {
+      const container = await render(markdown);
+      expect(container.querySelector('[onerror]')).toBeNull();
+    });
+
+    it('should show HTML in a callout title as text', async () => {
+      const container = await render(`> [!note] \`${payload}\``);
+      expect(container.querySelector('.callout-title-text')!.textContent).toBe(payload);
+    });
+
+    it('should keep the exact text of a diagram', async () => {
+      const source = 'graph TD\nA["<b>x</b>"]-->B\n';
+      const container = await render('```mermaid\n' + source + '```');
+      expect(container.querySelector('code.language-mermaid')!.textContent).toBe(source);
+    });
+
+    it('should keep formatting in callout titles and the following lines in the content', async () => {
+      const container = await render('> [!tip] My **bold** title\n> first line\n> second *line*');
+      expect(container.querySelector('.callout-title-text strong')!.textContent).toBe('bold');
+      expect(container.querySelector('.callout-title-text')!.textContent).toBe('My bold title');
+      expect(container.querySelector('.callout-content')!.textContent!.trim()).toBe('first line\nsecond line');
+      expect(container.querySelector('.callout-content em')!.textContent).toBe('line');
+    });
+
+    it('should use the type name when a callout has no title', async () => {
+      const container = await render('> [!warning]\n> body');
+      expect(container.querySelector('.callout-title-text')!.textContent).toBe('Warning');
+      expect(container.querySelector('.callout-content')!.textContent!.trim()).toBe('body');
     });
   });
 });
