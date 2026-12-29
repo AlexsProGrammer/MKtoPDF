@@ -35,7 +35,7 @@
     "idb": "^8.0.4",
     "katex": "^0.16.47",
     "lucide-react": "0.344.0",
-    "mermaid": "10.9.8",
+    "mermaid": "13.0.0",
     "pagedjs": "0.4.3",
     "react": "18.2.0",
     "react-dom": "18.2.0",
