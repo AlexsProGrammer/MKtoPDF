@@ -207,6 +207,8 @@ test('a deleted document is gone after ten seconds', async ({ page }) => {
   await start(page, 'old');
   await openPanel(page);
   await menu(page, 'Untitled Document', 'Delete');
+  // Seen first: a check for "hidden" alone passes before the message has appeared.
+  await expect(page.getByText('Document deleted')).toBeVisible();
   await expect(page.getByText('Document deleted')).toBeHidden({ timeout: 15_000 });
   await page.reload();
   await expect(panel(page).locator('li')).toHaveCount(1);
