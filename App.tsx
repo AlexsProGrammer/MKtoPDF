@@ -435,6 +435,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
         )}
         {exportPrompt?.type === 'print-help' && (
           <PrintHelpDialog
+            pageSize={exportPrompt.pageSize}
             onClose={() => exportPrompt.answer(false)}
             onContinue={(dontShowAgain) => {
               if (dontShowAgain) setIsPrintHelpHidden(true);
@@ -442,7 +443,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
             }}
           />
         )}
-        {isPrintHelpOpen && <PrintHelpDialog onClose={() => setIsPrintHelpOpen(false)} />}
+        {isPrintHelpOpen && <PrintHelpDialog pageSize={styleSettings.pageSize} onClose={() => setIsPrintHelpOpen(false)} />}
         {isShortcutsOpen && <ShortcutsDialog onClose={() => setIsShortcutsOpen(false)} />}
         {isPrivacyOpen && (
           <RemoteImagesDialog

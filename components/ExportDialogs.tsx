@@ -35,12 +35,13 @@ export const BrokenDiagramsDialog: React.FC<{ title: string; onAnswer: (proceed:
 );
 
 interface PrintHelpProps {
+  pageSize: string;
   /** Set when an export is waiting. Without it, the dialog only explains. */
   onContinue?: (dontShowAgain: boolean) => void;
   onClose: () => void;
 }
 
-export const PrintHelpDialog: React.FC<PrintHelpProps> = ({ onContinue, onClose }) => {
+export const PrintHelpDialog: React.FC<PrintHelpProps> = ({ pageSize, onContinue, onClose }) => {
   const [dontShowAgain, setDontShowAgain] = useState(false);
   return (
     <MessageDialog
@@ -60,6 +61,7 @@ export const PrintHelpDialog: React.FC<PrintHelpProps> = ({ onContinue, onClose 
       <p>Your browser creates the PDF. Choose these settings in its print dialog:</p>
       <ul className="list-disc pl-5 space-y-1">
         <li>Destination: <strong>Save as PDF</strong></li>
+        <li>Paper size: <strong>{pageSize}</strong>, if your browser does not choose it itself</li>
         <li>Margins: <strong>None</strong></li>
         <li>Headers and footers: <strong>off</strong></li>
         <li>Background graphics: <strong>on</strong></li>

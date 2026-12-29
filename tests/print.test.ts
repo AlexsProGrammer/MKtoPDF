@@ -3,8 +3,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { escapeCssString } from '../lib/cssText';
-import { getPageGeometry } from '../lib/print/geometry';
-import { buildFontFaceRules, DEFAULT_STYLE_SETTINGS, resolveFontFamily, stylesToCSSVars } from '../lib/styleSettings';
+import { getPageGeometry, marginWarning } from '../lib/print/geometry';
+import { paperForLanguage } from '../lib/paper';
+import { buildFontFaceRules, DEFAULT_STYLE_SETTINGS, loadStyleSettings, resolveFontFamily, StyleSettings, stylesToCSSVars } from '../lib/styleSettings';
 import { findMissingImages } from '../lib/sessionImages';
 import { markCheckedTasks } from '../lib/markdownEngine';
 
@@ -34,13 +35,61 @@ describe('CSS text', () => {
 });
 
 describe('page geometry', () => {
+  const settings = (patch: Partial<StyleSettings> = {}) => ({ ...DEFAULT_STYLE_SETTINGS, ...patch });
+  const even = (mm: number) => ({ top: mm, right: mm, bottom: mm, left: mm });
+
   it.each([
-    ['portrait', false, 20, 210, 297, 170, 257],
-    ['portrait', true, 18, 210, 297, 174, 261],
-    ['landscape', false, 20, 297, 210, 257, 170],
-    ['landscape', true, 18, 297, 210, 261, 174],
-  ] as const)('%s, header or footer: %s', (orientation, hasHeader, marginMm, pageWidthMm, pageHeightMm, contentWidthMm, contentHeightMm) => {
-    expect(getPageGeometry(orientation, hasHeader)).toEqual({ marginMm, pageWidthMm, pageHeightMm, contentWidthMm, contentHeightMm });
+    ['portrait', '', 20, 210, 297, 170, 257],
+    ['portrait', 'x', 18, 210, 297, 174, 261],
+    ['landscape', '', 20, 297, 210, 257, 170],
+    ['landscape', 'x', 18, 297, 210, 261, 174],
+  ] as const)('%s, header: "%s"', (orientation, headerLeft, margin, pageWidthMm, pageHeightMm, contentWidthMm, contentHeightMm) => {
+    expect(getPageGeometry(settings({ headerLeft }), orientation)).toEqual({ margins: even(margin), pageWidthMm, pageHeightMm, contentWidthMm, contentHeightMm });
+  });
+
+  it.each([
+    ['A4', 210, 297],
+    ['A5', 148, 210],
+    ['Letter', 215.9, 279.4],
+    ['Legal', 215.9, 355.6],
+  ] as const)('%s', (pageSize, width, height) => {
+    expect(getPageGeometry(settings({ pageSize }))).toMatchObject({ pageWidthMm: width, pageHeightMm: height });
+    expect(getPageGeometry(settings({ pageSize }), 'landscape')).toMatchObject({ pageWidthMm: height, pageHeightMm: width });
+  });
+
+  it('uses own margins, also with a header', () => {
+    const margins = { top: 10, right: 15, bottom: 25, left: 35 };
+    expect(getPageGeometry(settings({ margins, headerLeft: 'x' }))).toMatchObject({ margins, contentWidthMm: 160, contentHeightMm: 262 });
+  });
+
+  it('warns about margins that are too small for a header or footer', () => {
+    const margins = { top: 10, right: 20, bottom: 10, left: 20 };
+    expect(marginWarning(settings({ margins }))).toBeNull();
+    expect(marginWarning(settings({ margins, headerLeft: 'x' }))).toContain('top');
+    expect(marginWarning(settings({ margins, footerRight: 'x' }))).toContain('bottom');
+    expect(marginWarning(settings({ footerRight: 'x' }))).toBeNull();
+  });
+});
+
+describe('paper settings', () => {
+  it('keeps A4 and automatic margins for settings saved earlier', () => {
+    expect(loadStyleSettings({ fontSize: 18 })).toMatchObject({ pageSize: 'A4', margins: null });
+  });
+
+  it('uses the given paper size only where none is stored', () => {
+    expect(loadStyleSettings(null, { pageSize: 'Letter' }).pageSize).toBe('Letter');
+    expect(loadStyleSettings({ pageSize: 'A5' }, { pageSize: 'Letter' }).pageSize).toBe('A5');
+    expect(loadStyleSettings({ pageSize: 'B9' }).pageSize).toBe('A4');
+  });
+
+  it('limits margins and drops incomplete ones', () => {
+    expect(loadStyleSettings({ margins: { top: 1, right: 99, bottom: 20, left: 7.5 } }).margins).toEqual({ top: 5, right: 50, bottom: 20, left: 7.5 });
+    expect(loadStyleSettings({ margins: { top: 10 } }).margins).toBeNull();
+    expect(loadStyleSettings({ margins: 'wide' }).margins).toBeNull();
+  });
+
+  it.each([['en-US', 'Letter'], ['en-CA', 'Letter'], ['fr-CA', 'Letter'], ['es-US', 'Letter'], ['en-GB', 'A4'], ['de-DE', 'A4'], ['en', 'A4'], ['ca', 'A4']])('%s gets %s', (language, size) => {
+    expect(paperForLanguage(language)).toBe(size);
   });
 });
 

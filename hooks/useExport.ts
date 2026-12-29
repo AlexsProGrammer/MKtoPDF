@@ -5,12 +5,13 @@ import { isLoadError } from '../lib/lazyModules';
 import { printPages } from '../lib/print/printPages';
 import type { Orientation } from '../lib/print/geometry';
 import type { StyleSettings } from '../lib/styleSettings';
+import type { PageSize } from '../lib/paper';
 
 /** A question the export waits for. */
 export type ExportPrompt =
   | { type: 'missing-images'; names: string[]; answer: (choice: 'export' | 'open' | 'cancel') => void }
   | { type: 'broken-diagrams'; title: string; answer: (proceed: boolean) => void }
-  | { type: 'print-help'; answer: (proceed: boolean) => void };
+  | { type: 'print-help'; pageSize: PageSize; answer: (proceed: boolean) => void };
 
 interface Options {
   /** True while the print settings should be explained before printing. */
@@ -68,10 +69,10 @@ export const useExport = ({ needsPrintHelp = false, onOpenImages }: Options = {}
         const title = brokenDiagramsTitle(brokenDiagrams);
         if (!(await ask<boolean>((answer) => ({ type: 'broken-diagrams', title, answer })))) return;
       }
-      if (needsPrintHelp && !(await ask<boolean>((answer) => ({ type: 'print-help', answer })))) return;
+      if (needsPrintHelp && !(await ask<boolean>((answer) => ({ type: 'print-help', pageSize: settings.pageSize, answer })))) return;
 
       const { printed, openInNewTab } = await printPages({
-        pagesHtml, css, title, orientation, background: settings.backgroundColor || '#ffffff',
+        pagesHtml, css, title, orientation, pageSize: settings.pageSize, background: settings.backgroundColor || '#ffffff',
       });
       if (!printed) {
         toast.error('The print dialog could not be opened.', {

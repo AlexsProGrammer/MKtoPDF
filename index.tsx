@@ -6,6 +6,8 @@ import { migrateStorage } from './lib/storage/migrate';
 import { draftWorkspace, loadWorkspace } from './lib/documents/workspace';
 import { EXAMPLE_DOCUMENT } from './lib/documents/example';
 import { addFontFaces } from './lib/fontFaces';
+import { choosePaperDefault } from './lib/paper';
+import { listDocuments } from './lib/storage/documents';
 import { watchForUpdates } from './lib/updates';
 // Code colors first: the document styles may change them.
 import 'highlight.js/styles/github.min.css';
@@ -29,6 +31,8 @@ const within = <T,>(work: Promise<T>) => Promise.race([
 ]);
 
 async function start() {
+  // Before anything is stored, which would make a new user look like a returning one.
+  await within(choosePaperDefault(async () => (await listDocuments()).length)).catch((error) => console.warn(error));
   // Old data is moved before the app reads it.
   await within(migrateStorage()).catch((error) => console.warn(error));
   const workspace = await within(loadWorkspace(EXAMPLE_DOCUMENT)).catch((error) => {

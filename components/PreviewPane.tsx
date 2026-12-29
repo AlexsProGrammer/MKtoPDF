@@ -5,7 +5,6 @@ import clsx from 'clsx';
 import { postProcessHtml } from '../lib/markdownEngine';
 import { BlockRenderer } from '../lib/blockRenderer';
 import { extractMkimgIds, replaceInternalImageSources } from '../lib/sessionImages';
-import { hasCustomHeaderFooter } from '../lib/headerFooter';
 import { getPageGeometry } from '../lib/print/geometry';
 import { computePageBreaks } from '../lib/pageLines';
 
@@ -86,7 +85,7 @@ export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
   }, [htmlBlocks, contentKey, imageSources, onRendered]);
 
   // The lines are measured at the width of the paper, not of the window.
-  const { contentWidthMm, contentHeightMm } = getPageGeometry(orientation, hasCustomHeaderFooter(styleSettings));
+  const { contentWidthMm, contentHeightMm } = getPageGeometry(styleSettings, orientation);
 
   useEffect(() => {
     const content = contentRef.current;

@@ -1,11 +1,12 @@
 import { escapeCssString } from './cssText';
 import { DateFormat, formatDate, formatPattern, formatTime } from './dates';
+import { pageSizeCss, type Orientation, type PageMargins } from './paper';
 import { StyleSettings } from './styleSettings';
 
 export const HEADER_FOOTER_COLOR = '#64748b';
 
 interface PageRuleOptions {
-  marginMm?: number;
+  marginMm?: number | PageMargins;
   marginFontSizePt?: number;
   docName?: string;
 }
@@ -109,10 +110,13 @@ export function hasCustomHeaderFooter(settings: StyleSettings): boolean {
 
 export function buildPageRules(
   settings: StyleSettings,
-  orientation: 'portrait' | 'landscape',
+  orientation: Orientation,
   options: PageRuleOptions = {}
 ): string {
-  const marginMm = options.marginMm ?? 20;
+  const margin = options.marginMm ?? 20;
+  const marginCss = typeof margin === 'number'
+    ? `${margin}mm`
+    : `${margin.top}mm ${margin.right}mm ${margin.bottom}mm ${margin.left}mm`;
   const marginFontSizePt = options.marginFontSizePt ?? 9;
   const color = settings.headerFooterColor || HEADER_FOOTER_COLOR;
   const { docName } = options;
@@ -127,8 +131,8 @@ export function buildPageRules(
 
   return `
     @page {
-      size: A4 ${orientation};
-      margin: ${marginMm}mm;
+      size: ${pageSizeCss(settings.pageSize, orientation)};
+      margin: ${marginCss};
 
       @top-left { content: ${headerLeft}; font-family: var(--md-font-family); font-size: ${marginFontSizePt}pt; color: ${color}; }
       @top-center { content: ${headerCenter}; font-family: var(--md-font-family); font-size: ${marginFontSizePt}pt; color: ${color}; }

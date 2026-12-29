@@ -1,5 +1,5 @@
 import documentCss from '../../styles/document.css?inline';
-import { buildPageRules, hasCustomHeaderFooter } from '../headerFooter';
+import { buildPageRules } from '../headerFooter';
 import { PAGED_TABLE_CSS } from '../pagedDocument';
 import { buildFontFaceRules, StyleSettings, stylesToCSSVars } from '../styleSettings';
 import { worksheetVars } from '../worksheetCss';
@@ -7,14 +7,14 @@ import { getPageGeometry, Orientation } from './geometry';
 
 /** The complete stylesheet that Paged.js lays the pages out with. */
 export function buildDocumentCss(settings: StyleSettings, orientation: Orientation, title: string): string {
-  const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
+  const geometry = getPageGeometry(settings, orientation);
   const cssVars = Object.entries(stylesToCSSVars(settings))
     .map(([key, value]) => `${key}: ${value};`)
     .join('\n');
 
   return `
 ${buildFontFaceRules(settings.customFonts)}
-${buildPageRules(settings, orientation, { marginMm: geometry.marginMm, docName: title })}
+${buildPageRules(settings, orientation, { marginMm: geometry.margins, docName: title })}
 :root {
   --md-export-content-width: ${geometry.contentWidthMm}mm;
   --md-export-content-height: ${geometry.contentHeightMm}mm;

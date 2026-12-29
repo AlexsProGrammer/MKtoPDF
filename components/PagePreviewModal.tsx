@@ -3,6 +3,7 @@ import { X, FileText, Printer } from 'lucide-react';
 import { brokenDiagramsTitle, createRenderTarget, isIncomplete, paginate, StaleRenderError, TINY_DIAGRAM_MESSAGE } from '../lib/print/paginate';
 import { buildFrameDocument } from '../lib/print/frameDocument';
 import type { Orientation } from '../lib/print/geometry';
+import { PageSize, paperDimensions } from '../lib/paper';
 import type { StyleSettings } from '../lib/styleSettings';
 import { ScaledPages } from './ScaledPages';
 import { Dialog } from './ui/Dialog';
@@ -28,6 +29,7 @@ interface Rendered {
   /** Missing after a failed render. */
   frame?: string;
   orientation: Orientation;
+  pageSize: PageSize;
   pageCount: number;
   incomplete: boolean;
   missingImages: string[];
@@ -76,14 +78,14 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
           html: htmlContent, settings: styleSettings, orientation, title: docTitle, images: imageSources, target, isStale,
         });
         const frame = await buildFrameDocument(
-          { pagesHtml: target.innerHTML, css: result.css, orientation, background: styleSettings.backgroundColor || '#ffffff' },
+          { pagesHtml: target.innerHTML, css: result.css, orientation, pageSize: styleSettings.pageSize, background: styleSettings.backgroundColor || '#ffffff' },
           'screen'
         );
         result.destroy();
         if (isStale()) return;
         onPageCount?.(result.pageCount, htmlContent, styleSettings);
         setRendered({
-          request, frame, orientation, pageCount: result.pageCount,
+          request, frame, orientation, pageSize: styleSettings.pageSize, pageCount: result.pageCount,
           incomplete: isIncomplete(result.report), missingImages: result.missingImages,
           tinyDiagrams: result.tinyDiagrams,
           brokenDiagrams: result.brokenDiagrams,
@@ -91,7 +93,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
       } catch (error) {
         if (error instanceof StaleRenderError || isStale()) return;
         console.error('Preview error:', error);
-        setRendered({ request, orientation, pageCount: 0, incomplete: false, missingImages: [], tinyDiagrams: false, brokenDiagrams: 0 });
+        setRendered({ request, orientation, pageSize: styleSettings.pageSize, pageCount: 0, incomplete: false, missingImages: [], tinyDiagrams: false, brokenDiagrams: 0 });
       } finally {
         target.remove();
       }
@@ -124,7 +126,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
             <div className="min-w-0">
               <h2 id={titleId} className="truncate text-base md:text-xl font-bold text-gray-900">Page Preview</h2>
               <div className="flex items-center gap-2 mt-0.5 whitespace-nowrap overflow-hidden">
-                <span className="hidden md:inline text-xs font-medium px-2 py-0.5 bg-gray-100 rounded text-gray-600">A4</span>
+                <span className="hidden md:inline text-xs font-medium px-2 py-0.5 bg-gray-100 rounded text-gray-600">{styleSettings.pageSize}</span>
                 {!!rendered?.pageCount && (
                   <span className="text-xs text-gray-500">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}</span>
                 )}
@@ -194,7 +196,7 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
         {/* Content Area */}
         <div className="flex-1 relative min-h-0 bg-gray-200/50">
-          {rendered?.frame && <ScaledPages html={rendered.frame} orientation={rendered.orientation} dimmed={isRendering} />}
+          {rendered?.frame && <ScaledPages html={rendered.frame} pageWidthMm={paperDimensions(rendered.pageSize, rendered.orientation).width} dimmed={isRendering} />}
           {isRendering && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="flex flex-col items-center gap-4 rounded-xl bg-white/90 px-6 py-4 shadow">

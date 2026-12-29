@@ -5,7 +5,6 @@ import { loadDocumentFonts } from '../fontFaces';
 import { isLoadError, loadPaged } from '../lazyModules';
 import { checkPagination, PaginationReport, registerTableHandlers, toPagedContent } from '../pagedDocument';
 import { findBrokenImages, findMissingImages, inlineImageSourcesForExport, replaceInternalImageSources } from '../sessionImages';
-import { hasCustomHeaderFooter } from '../headerFooter';
 import type { StyleSettings } from '../styleSettings';
 import { buildDocumentCss } from './documentCss';
 import { getPageGeometry, Orientation } from './geometry';
@@ -46,7 +45,7 @@ const DIAGRAM_SPACING_MM = 15;
 
 /** An invisible place to lay pages out. Paged.js has to measure them, so it is part of the page. */
 export function createRenderTarget(settings: StyleSettings, orientation: Orientation): HTMLDivElement {
-  const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
+  const geometry = getPageGeometry(settings, orientation);
   const target = document.createElement('div');
   target.setAttribute('aria-hidden', 'true');
   target.setAttribute('data-render-target', '');
@@ -133,7 +132,7 @@ async function render({ html, settings, orientation, title, images, target, isSt
   let missingImages: string[] = [];
   let tinyDiagrams = false;
   let brokenDiagrams = 0;
-  const geometry = getPageGeometry(orientation, hasCustomHeaderFooter(settings));
+  const geometry = getPageGeometry(settings, orientation);
   try {
     await postProcessHtml(content, settings);
     const blocked = Array.from(content.querySelectorAll('[data-blocked-remote]'), (el) => el.getAttribute('data-blocked-remote')!);

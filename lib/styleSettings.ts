@@ -1,6 +1,7 @@
 import { escapeCssString } from './cssText';
 import { DATE_FORMATS, type DateFormat } from './dates';
 import { FONT_FAMILIES, type FontKey } from './fonts';
+import { MARGIN_RANGE, MARGIN_SIDES, PAGE_SIZES, type PageMargins, type PageSize } from './paper';
 
 /** An uploaded font. The file is in the database; `url` points to it while the app is open. */
 export interface CustomFont {
@@ -45,6 +46,8 @@ export interface StyleSettings {
     maxContentWidth: number; // in px (600-1200)
     paragraphAlign: 'left' | 'justify';
     orientation: 'portrait' | 'landscape';
+    pageSize: PageSize;
+    margins: PageMargins | null;                            // in mm; null means automatic
 
     // Header & Footer
     headerLeft: string;
@@ -101,6 +104,8 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     maxContentWidth: 900,
     paragraphAlign: 'left',
     orientation: 'portrait',
+    pageSize: 'A4',
+    margins: null,
     headerLeft: '',
     headerCenter: '',
     headerRight: '',
@@ -149,6 +154,7 @@ const NUMBER_RANGES: Partial<Record<keyof StyleSettings, [number, number]>> = {
 const CHOICES: Partial<Record<keyof StyleSettings, string[]>> = {
     orientation: ['portrait', 'landscape'],
     dateFormat: [...DATE_FORMATS],
+    pageSize: [...PAGE_SIZES],
     paragraphAlign: ['left', 'justify'],
     worksheetSpaceBorder: ['none', 'dashed', 'solid'],
 };
@@ -160,14 +166,27 @@ const loadsFile = (value: unknown) => typeof value === 'string' && /url\s*\(|ima
 const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Turn whatever was stored into complete, usable settings. */
-export function loadStyleSettings(raw: unknown): StyleSettings {
-    const result: any = { ...DEFAULT_STYLE_SETTINGS, customFonts: [], calloutColors: {} };
+function loadMargins(value: unknown): PageMargins | null {
+    if (!isObject(value) || !MARGIN_SIDES.every((side) => Number.isFinite(value[side]))) return null;
+    const [min, max] = MARGIN_RANGE;
+    return Object.fromEntries(MARGIN_SIDES.map((side) => [side, Math.min(max, Math.max(min, value[side] as number))])) as unknown as PageMargins;
+}
+
+/**
+ * Turn whatever was stored into complete, usable settings.
+ * `fallback` replaces defaults for values that are not stored.
+ */
+export function loadStyleSettings(raw: unknown, fallback: Partial<StyleSettings> = {}): StyleSettings {
+    const result: any = { ...DEFAULT_STYLE_SETTINGS, ...fallback, customFonts: [], calloutColors: {} };
     if (!isObject(raw)) return result;
 
     for (const key of Object.keys(DEFAULT_STYLE_SETTINGS) as (keyof StyleSettings)[]) {
         const value = raw[key];
         if (key === 'customFonts') continue;
+        if (key === 'margins') {
+            result[key] = loadMargins(value);
+            continue;
+        }
         if (key === 'calloutColors') {
             if (isObject(value)) {
                 result[key] = Object.fromEntries(Object.entries(value).filter(([, color]) => typeof color === 'string' && !loadsFile(color)));

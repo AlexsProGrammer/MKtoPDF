@@ -5,6 +5,8 @@ import { Tabs, tabIds } from './ui/Tabs';
 import { X, RotateCcw, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
 import { StyleSettings, DEFAULT_STYLE_SETTINGS, CALLOUT_TYPES, CustomFont } from '../lib/styleSettings';
 import clsx from 'clsx';
+import { evenMargins, MARGIN_PRESETS, MARGIN_RANGE, MARGIN_SIDES, PAGE_SIZES, PageSize, paperDefault } from '../lib/paper';
+import { getMargins, marginWarning } from '../lib/print/geometry';
 import { DATE_FORMATS, DATE_FORMAT_LABELS, DateFormat, formatDate } from '../lib/dates';
 
 interface StylesModalProps {
@@ -128,6 +130,41 @@ const TextInput: React.FC<{
     </div>
 );
 
+/** Applies what is typed once it is a margin in range, so that half a number is not used. */
+const MarginInput: React.FC<{ side: string; value: number; onChange: (mm: number) => void }> = ({ side, value, onChange }) => {
+    const [text, setText] = useState(String(value));
+    useEffect(() => setText((typed) => (Number(typed) === value ? typed : String(value))), [value]);
+    const [min, max] = MARGIN_RANGE;
+    const valid = (input: string) => input.trim() !== '' && Number(input) >= min && Number(input) <= max;
+    return (
+        <label className="space-y-1">
+            <span className="block text-xs font-medium text-gray-500 capitalize">{side} (mm)</span>
+            <input
+                type="number"
+                min={min}
+                max={max}
+                value={text}
+                aria-invalid={!valid(text)}
+                onChange={(e) => {
+                    setText(e.target.value);
+                    if (valid(e.target.value)) onChange(Number(e.target.value));
+                }}
+                onBlur={() => setText(String(value))}
+                className={clsx('w-full px-2 py-1 text-sm border rounded-lg', valid(text) ? 'border-gray-200' : 'border-red-500')}
+            />
+        </label>
+    );
+};
+
+type MarginChoice = 'normal' | 'narrow' | 'wide' | 'custom';
+
+function marginChoice(margins: StyleSettings['margins']): MarginChoice {
+    if (!margins) return 'normal';
+    const match = (Object.keys(MARGIN_PRESETS) as (keyof typeof MARGIN_PRESETS)[])
+        .find((name) => MARGIN_SIDES.every((side) => margins[side] === MARGIN_PRESETS[name]));
+    return match ?? 'custom';
+}
+
 const FontDropdown: React.FC<{
     label: string;
     value: string;
@@ -177,7 +214,7 @@ const RESET_SECTIONS: { id: ResetSectionId; label: string; desc: string }[] = [
     { id: 'typography',   label: 'Typography',     desc: 'Fonts, font size, line height' },
     { id: 'colors',       label: 'Colors',          desc: 'All color settings' },
     { id: 'callouts',     label: 'Callouts',        desc: 'Callout text color and per-type overrides' },
-    { id: 'layout',       label: 'Layout',          desc: 'Content width and paragraph alignment' },
+    { id: 'layout',       label: 'Layout',          desc: 'Paper size, margins, content width and alignment' },
     { id: 'headerFooter', label: 'Header & Footer', desc: 'Header/footer content, color and date format' },
     { id: 'customFonts',  label: 'Custom Fonts',    desc: 'Remove all uploaded custom fonts' },
     { id: 'worksheet',    label: 'Worksheet',        desc: 'Worksheet element sizes, border and colors' },
@@ -215,6 +252,8 @@ function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>
         next.maxContentWidth = d.maxContentWidth;
         next.paragraphAlign = d.paragraphAlign;
         next.orientation = d.orientation;
+        next.pageSize = paperDefault();
+        next.margins = d.margins;
     }
     if (sections.has('headerFooter')) {
         next.headerLeft = d.headerLeft; next.headerCenter = d.headerCenter; next.headerRight = d.headerRight;
@@ -391,6 +430,15 @@ export const StylesModal: React.FC<StylesModalProps> = ({
     const field = (key: HeaderFooterKey) => (input: HTMLInputElement) => { commandField.current = { key, input }; };
 
     const handleReset = () => setIsResetModalOpen(true);
+
+    // Stays open although the typed margins may equal a preset.
+    const [customMargins, setCustomMargins] = useState(false);
+    const chosenMargins = customMargins ? 'custom' : marginChoice(localSettings.margins);
+    const chooseMargins = (choice: MarginChoice) => {
+        setCustomMargins(choice === 'custom');
+        if (choice === 'custom') update({ margins: getMargins(localSettings) });
+        else update({ margins: choice === 'normal' ? null : evenMargins(MARGIN_PRESETS[choice]) });
+    };
 
     const customFontFileRef = useRef<HTMLInputElement>(null);
 
@@ -735,6 +783,51 @@ export const StylesModal: React.FC<StylesModalProps> = ({
 
                     {activeTab === 'layout' && (
                         <div className="space-y-5">
+                            <div className="space-y-1.5">
+                                <label htmlFor={`${tabsId}-page-size`} className="text-sm text-gray-600 font-medium">Paper Size</label>
+                                <select
+                                    id={`${tabsId}-page-size`}
+                                    value={localSettings.pageSize}
+                                    onChange={(e) => update({ pageSize: e.target.value as PageSize })}
+                                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+                                >
+                                    {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                                </select>
+                                <p className="text-xs text-gray-500">If your browser ignores this, choose the same size in its print dialog.</p>
+                            </div>
+                            <div className="space-y-2">
+                                <span id={`${tabsId}-margins`} className="text-sm text-gray-600 font-medium">Margins</span>
+                                <div role="group" aria-labelledby={`${tabsId}-margins`} className="grid grid-cols-4 gap-2">
+                                    {(['normal', 'narrow', 'wide', 'custom'] as const).map((choice) => (
+                                        <button
+                                            key={choice}
+                                            onClick={() => chooseMargins(choice)}
+                                            aria-pressed={chosenMargins === choice}
+                                            className={clsx(
+                                                'px-2 py-2 rounded-xl text-sm font-medium border-2 transition-all capitalize',
+                                                chosenMargins === choice
+                                                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-sm'
+                                                    : 'border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
+                                            )}
+                                        >
+                                            {choice}
+                                        </button>
+                                    ))}
+                                </div>
+                                {chosenMargins === 'custom' && (
+                                    <div className="grid grid-cols-4 gap-2">
+                                        {MARGIN_SIDES.map((side) => (
+                                            <MarginInput
+                                                key={side}
+                                                side={side}
+                                                value={getMargins(localSettings)[side]}
+                                                onChange={(mm) => update({ margins: { ...getMargins(localSettings), [side]: mm } })}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                                {marginWarning(localSettings) && <p role="alert" className="text-xs text-yellow-800">{marginWarning(localSettings)}</p>}
+                            </div>
                             <div className="space-y-2">
                                 <span id={`${tabsId}-page-orientation`} className="text-sm text-gray-600 font-medium">Page Orientation</span>
                                 <div role="group" aria-labelledby={`${tabsId}-page-orientation`} className="grid grid-cols-2 gap-2">
@@ -1002,6 +1095,8 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                 />
                             </div>
                         </div>
+
+                        {marginWarning(localSettings) && <p role="alert" className="text-xs text-yellow-800">{marginWarning(localSettings)}</p>}
 
                         <div className="pt-2 text-xs text-gray-500">
                             These settings apply to PDF export and Page Preview.

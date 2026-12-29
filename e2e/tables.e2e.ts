@@ -45,6 +45,11 @@ const CASES: Case[] = [
   { name: 'rowspan across 3 rows', markdown: '# Head\n\n' + rowspans(30, 3) },
   { name: 'rowspan across 40 rows', markdown: '# Head\n\n' + rowspans(2, 40) },
   { name: 'header repetition off', markdown: '# Head\n\n' + table(60), settings: { tableRepeatHeader: false } },
+  { name: '60 rows on A5', markdown: '# Head\n\n' + table(60), settings: { pageSize: 'A5' } },
+  { name: 'middle row taller than an A5 page', markdown: '# Head\n\n' + tallRow(3) + after, settings: { pageSize: 'A5' } },
+  { name: '14 columns on A5', markdown: '# Head\n\n' + wide + after, settings: { pageSize: 'A5' } },
+  { name: '60 rows on Letter', markdown: '# Head\n\n' + table(60), settings: { pageSize: 'Letter' } },
+  { name: 'table in a callout on Letter', markdown: '# Head\n\n> [!note] Title\n> \n' + quote(table(40)) + '\n' + after, settings: { pageSize: 'Letter' } },
   { name: 'ends with a ruler', markdown: paragraphs(20) + '\ntext\n\n---\n' },
 ];
 

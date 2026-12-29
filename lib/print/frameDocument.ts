@@ -2,21 +2,21 @@
 import codeCss from 'highlight.js/styles/github.min.css?inline';
 import printBaseCss from '../../styles/print-base.css?inline';
 import { FONT_CSS } from '../fontFaces';
-import type { Orientation } from './geometry';
-import { getPageGeometry } from './geometry';
+import { Orientation, PageSize, pageSizeCss, paperDimensions } from '../paper';
 
 export interface FrameInput {
   pagesHtml: string;
   /** CSS created by Paged.js for these pages. */
   css: string;
   orientation: Orientation;
+  pageSize: PageSize;
   background: string;
 }
 
-const PRINT_LAYOUT = (orientation: Orientation, widthMm: number) => `
+const PRINT_LAYOUT = (size: string, widthMm: number) => `
 /* A page margin of 0 makes Chrome preselect "None" and drop its own headers and footers.
    Paged.js has already put the margins into the pages. */
-@page { margin: 0; size: A4 ${orientation}; }
+@page { margin: 0; size: ${size}; }
 .print-root { width: ${widthMm}mm; min-width: ${widthMm}mm; margin: 0 auto; }
 .pagedjs_pages { display: block !important; padding: 0 !important; width: ${widthMm}mm !important; margin: 0 auto !important; }
 .pagedjs_page { margin: 0 auto !important; box-shadow: none !important; break-after: page; page-break-after: always; }
@@ -33,14 +33,13 @@ body { background: #e9eaee; }
 .pagedjs_page { flex: none; margin-bottom: 2rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06); }
 `;
 
-export async function buildFrameDocument({ pagesHtml, css, orientation, background }: FrameInput, purpose: 'print' | 'screen'): Promise<string> {
+export async function buildFrameDocument({ pagesHtml, css, orientation, pageSize, background }: FrameInput, purpose: 'print' | 'screen'): Promise<string> {
   // Only documents with formulas need the math styles.
   const katexCss = pagesHtml.includes('katex') ? (await import('katex/dist/katex.min.css?inline')).default : '';
-  const { pageWidthMm } = getPageGeometry(orientation, false);
   // The background comes from stored settings and must not end the style element.
   const bg = background.replace(/[<>{};]/g, '');
   const layout = purpose === 'print'
-    ? `${PRINT_LAYOUT(orientation, pageWidthMm)} html, body, .print-root { background: ${bg}; }`
+    ? `${PRINT_LAYOUT(pageSizeCss(pageSize, orientation), paperDimensions(pageSize, orientation).width)} html, body, .print-root { background: ${bg}; }`
     : SCREEN_LAYOUT;
 
   return `<!DOCTYPE html>

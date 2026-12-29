@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { getPageGeometry, Orientation } from '../lib/print/geometry';
 
 const PX_PER_MM = 96 / 25.4;
 /** The space beside the pages, which the frame's own styles add on both sides. */
@@ -11,7 +10,7 @@ const SizeObserver = typeof ResizeObserver === 'undefined' ? undefined : ResizeO
 interface ScaledPagesProps {
   /** The finished pages as an HTML page. */
   html: string;
-  orientation: Orientation;
+  pageWidthMm: number;
   dimmed: boolean;
 }
 
@@ -19,11 +18,11 @@ interface ScaledPagesProps {
  * Shows finished pages at their real size, scaled down to fit the window. Scaling after the
  * pages are made keeps the page breaks, and resizing the window does not make them again.
  */
-export const ScaledPages: React.FC<ScaledPagesProps> = ({ html, orientation, dimmed }) => {
+export const ScaledPages: React.FC<ScaledPagesProps> = ({ html, pageWidthMm, dimmed }) => {
   const box = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
   const [height, setHeight] = useState(0);
-  const width = Math.ceil(getPageGeometry(orientation, false).pageWidthMm * PX_PER_MM) + SIDES_PX;
+  const width = Math.ceil(pageWidthMm * PX_PER_MM) + SIDES_PX;
   const scale = available ? Math.min(1, available / width) : 1;
 
   useEffect(() => {
