@@ -1,4 +1,5 @@
 import { escapeCssString } from './cssText';
+import { DateFormat, formatDate, formatPattern, formatTime } from './dates';
 import { StyleSettings } from './styleSettings';
 
 export const HEADER_FOOTER_COLOR = '#64748b';
@@ -9,49 +10,39 @@ interface PageRuleOptions {
   docName?: string;
 }
 
+/** What commands are filled in with. `now` is read once, so that all places match. */
+export interface CommandOptions {
+  now?: Date;
+  dateFormat?: DateFormat;
+  /** For tests. Without it the browser language is used. */
+  locale?: string;
+}
+
 const SUPPORTED_COMMANDS = 'date|currentDate|page|pages|currentPage|totalPages|maxPages|time|year|doc_name|docName';
 
-// Matches both {{ command }} and { command } syntax (whitespace-tolerant)
-const COMMAND_REGEX = new RegExp(
-  `\\{\\{\\s*(?:${SUPPORTED_COMMANDS})\\s*\\}\\}|\\{\\s*(?:${SUPPORTED_COMMANDS})\\s*\\}`,
-  'gi'
-);
+// Matches both {{ command }} and { command } syntax (whitespace-tolerant).
+// A date may name its own format: {date:DD.MM.YYYY}.
+const COMMAND = `(?:(?:date|currentDate)\\s*:[^{}]*|(?:${SUPPORTED_COMMANDS})\\s*)`;
+const COMMAND_REGEX = new RegExp(`\\{\\{\\s*${COMMAND}\\}\\}|\\{\\s*${COMMAND}\\}`, 'gi');
 
 type ContentToken =
   | { type: 'text'; value: string }
   | { type: 'page' }
   | { type: 'pages' };
 
-function normalizeCommand(raw: string, docName?: string): ContentToken {
-  const keyword = raw.replace(/[{}\s]/g, '').toLowerCase();
+function normalizeCommand(raw: string, docName: string | undefined, { now = new Date(), dateFormat, locale }: CommandOptions): ContentToken {
+  const [name, ...format] = raw.replace(/^[{\s]+|[}\s]+$/g, '').split(':');
+  const keyword = name.trim().toLowerCase();
+  const text = (value: string): ContentToken => ({ type: 'text', value });
 
-  if (keyword === 'page' || keyword === 'currentpage') {
-    return { type: 'page' };
-  }
-  if (keyword === 'pages' || keyword === 'totalpages' || keyword === 'maxpages') {
-    return { type: 'pages' };
-  }
-  if (keyword === 'time') {
-    return {
-      type: 'text',
-      value: new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()),
-    };
-  }
-  if (keyword === 'year') {
-    return { type: 'text', value: String(new Date().getFullYear()) };
-  }
-  if (keyword === 'doc_name' || keyword === 'docname') {
-    return { type: 'text', value: docName ?? '' };
-  }
+  if (keyword === 'page' || keyword === 'currentpage') return { type: 'page' };
+  if (keyword === 'pages' || keyword === 'totalpages' || keyword === 'maxpages') return { type: 'pages' };
+  if (keyword === 'time') return text(formatTime(now, locale));
+  if (keyword === 'year') return text(String(now.getFullYear()));
+  if (keyword === 'doc_name' || keyword === 'docname') return text(docName ?? '');
   // date / currentDate
-  return {
-    type: 'text',
-    value: new Intl.DateTimeFormat('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date()),
-  };
+  if (!format.length) return text(formatDate(now, dateFormat, locale));
+  return text(formatPattern(now, format.join(':').trim(), locale) ?? raw);
 }
 
 function mergeTextTokens(tokens: ContentToken[]): ContentToken[] {
@@ -72,7 +63,7 @@ function mergeTextTokens(tokens: ContentToken[]): ContentToken[] {
   }, []);
 }
 
-export function formatMarginContent(input: string, docName?: string): string {
+export function formatMarginContent(input: string, docName?: string, options: CommandOptions = {}): string {
   if (!input.trim()) {
     return '""';
   }
@@ -88,7 +79,7 @@ export function formatMarginContent(input: string, docName?: string): string {
       tokens.push({ type: 'text', value: input.slice(cursor, start) });
     }
 
-    tokens.push(normalizeCommand(raw, docName));
+    tokens.push(normalizeCommand(raw, docName, options));
     cursor = start + raw.length;
   }
 
@@ -125,13 +116,14 @@ export function buildPageRules(
   const marginFontSizePt = options.marginFontSizePt ?? 9;
   const color = settings.headerFooterColor || HEADER_FOOTER_COLOR;
   const { docName } = options;
+  const commands: CommandOptions = { now: new Date(), dateFormat: settings.dateFormat };
 
-  const headerLeft   = formatMarginContent(settings.headerLeft,   docName);
-  const headerCenter = formatMarginContent(settings.headerCenter, docName);
-  const headerRight  = formatMarginContent(settings.headerRight,  docName);
-  const footerLeft   = formatMarginContent(settings.footerLeft,   docName);
-  const footerCenter = formatMarginContent(settings.footerCenter, docName);
-  const footerRight  = formatMarginContent(settings.footerRight,  docName);
+  const headerLeft   = formatMarginContent(settings.headerLeft, docName, commands);
+  const headerCenter = formatMarginContent(settings.headerCenter, docName, commands);
+  const headerRight  = formatMarginContent(settings.headerRight, docName, commands);
+  const footerLeft   = formatMarginContent(settings.footerLeft, docName, commands);
+  const footerCenter = formatMarginContent(settings.footerCenter, docName, commands);
+  const footerRight  = formatMarginContent(settings.footerRight, docName, commands);
 
   return `
     @page {

@@ -1,4 +1,5 @@
 import { escapeCssString } from './cssText';
+import { DATE_FORMATS, type DateFormat } from './dates';
 import { FONT_FAMILIES, type FontKey } from './fonts';
 
 /** An uploaded font. The file is in the database; `url` points to it while the app is open. */
@@ -53,6 +54,7 @@ export interface StyleSettings {
     footerCenter: string;
     footerRight: string;
     headerFooterColor: string;
+    dateFormat: DateFormat;                                 // how {date} is written
 
     // Custom uploaded fonts. Filled in at runtime and never stored with the settings.
     customFonts: CustomFont[];
@@ -106,6 +108,7 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     footerCenter: '',
     footerRight: '',
     headerFooterColor: '#64748b',
+    dateFormat: 'auto',
     linkColor: '',
     calloutTextColor: '#475569',
     customFonts: [],
@@ -145,6 +148,7 @@ const NUMBER_RANGES: Partial<Record<keyof StyleSettings, [number, number]>> = {
 
 const CHOICES: Partial<Record<keyof StyleSettings, string[]>> = {
     orientation: ['portrait', 'landscape'],
+    dateFormat: [...DATE_FORMATS],
     paragraphAlign: ['left', 'justify'],
     worksheetSpaceBorder: ['none', 'dashed', 'solid'],
 };

@@ -5,6 +5,7 @@ import { Tabs, tabIds } from './ui/Tabs';
 import { X, RotateCcw, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
 import { StyleSettings, DEFAULT_STYLE_SETTINGS, CALLOUT_TYPES, CustomFont } from '../lib/styleSettings';
 import clsx from 'clsx';
+import { DATE_FORMATS, DATE_FORMAT_LABELS, DateFormat, formatDate } from '../lib/dates';
 
 interface StylesModalProps {
     isOpen: boolean;
@@ -26,6 +27,8 @@ const TABS: { id: TabId; label: string; icon: React.FC<any> }[] = [
     { id: 'export', label: 'Header & Footer', icon: FileText },
     { id: 'worksheet', label: 'Worksheet', icon: Grid3x3 },
 ];
+
+type HeaderFooterKey = 'headerLeft' | 'headerCenter' | 'headerRight' | 'footerLeft' | 'footerCenter' | 'footerRight';
 
 const ColorInput: React.FC<{
     label: string;
@@ -109,7 +112,8 @@ const TextInput: React.FC<{
     placeholder?: string;
     /** Name for screen readers, where the label alone does not say enough. */
     name: string;
-}> = ({ label, name, value, onChange, placeholder }) => (
+    onFocus?: (input: HTMLInputElement) => void;
+}> = ({ label, name, value, onChange, placeholder, onFocus }) => (
     <div className="space-y-1.5">
         <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">{label}</label>
         <input
@@ -118,6 +122,7 @@ const TextInput: React.FC<{
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
+            onFocus={(e) => onFocus?.(e.target)}
             className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
         />
     </div>
@@ -173,7 +178,7 @@ const RESET_SECTIONS: { id: ResetSectionId; label: string; desc: string }[] = [
     { id: 'colors',       label: 'Colors',          desc: 'All color settings' },
     { id: 'callouts',     label: 'Callouts',        desc: 'Callout text color and per-type overrides' },
     { id: 'layout',       label: 'Layout',          desc: 'Content width and paragraph alignment' },
-    { id: 'headerFooter', label: 'Header & Footer', desc: 'Header/footer content and color' },
+    { id: 'headerFooter', label: 'Header & Footer', desc: 'Header/footer content, color and date format' },
     { id: 'customFonts',  label: 'Custom Fonts',    desc: 'Remove all uploaded custom fonts' },
     { id: 'worksheet',    label: 'Worksheet',        desc: 'Worksheet element sizes, border and colors' },
     { id: 'codeBlocks',   label: 'Code Blocks',     desc: 'Code block wrap and line number display' },
@@ -215,6 +220,7 @@ function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>
         next.headerLeft = d.headerLeft; next.headerCenter = d.headerCenter; next.headerRight = d.headerRight;
         next.footerLeft = d.footerLeft; next.footerCenter = d.footerCenter; next.footerRight = d.footerRight;
         next.headerFooterColor = d.headerFooterColor;
+        next.dateFormat = d.dateFormat;
     }
     if (sections.has('customFonts')) {
         next.customFonts = [];
@@ -371,6 +377,18 @@ export const StylesModal: React.FC<StylesModalProps> = ({
     };
 
     const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+
+    // A clicked command goes where the cursor was last, or into the middle of the footer.
+    const commandField = useRef<{ key: HeaderFooterKey; input: HTMLInputElement | null }>({ key: 'footerCenter', input: null });
+    const insertCommand = (command: string) => {
+        const { key, input } = commandField.current;
+        const value = localSettings[key];
+        const from = input?.selectionStart ?? value.length;
+        const to = input?.selectionEnd ?? value.length;
+        update({ [key]: value.slice(0, from) + command + value.slice(to) });
+        requestAnimationFrame(() => input?.setSelectionRange(from + command.length, from + command.length));
+    };
+    const field = (key: HeaderFooterKey) => (input: HTMLInputElement) => { commandField.current = { key, input }; };
 
     const handleReset = () => setIsResetModalOpen(true);
 
@@ -884,18 +902,36 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     {([
                                         ['{page}',     'Current page number'],
                                         ['{pages}',    'Total number of pages'],
-                                        ['{date}',     'Current date (e.g. Jun 25, 2026)'],
+                                        ['{date}',     'Current date, in the format chosen below'],
+                                        ['{date:DD.MM.YYYY}', 'Current date, in a format of its own'],
                                         ['{time}',     'Current time (e.g. 14:30)'],
                                         ['{year}',     'Current year (e.g. 2026)'],
                                         ['{doc_name}', 'Document title'],
                                     ] as const).map(([cmd, desc], i) => (
                                         <tr key={cmd} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                                            <td className="px-3 py-1.5 font-mono text-indigo-600 border-b border-gray-100">{cmd}</td>
+                                            <td className="px-3 py-0.5 font-mono text-indigo-600 border-b border-gray-100">
+                                                <button type="button" onClick={() => insertCommand(cmd)} aria-label={`Insert ${cmd}`} className="text-left hover:underline">{cmd}</button>
+                                            </td>
                                             <td className="px-3 py-1.5 text-gray-600 border-b border-gray-100">{desc}</td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+
+                        <p className="text-xs text-gray-500">Click a command to insert it at the cursor in a header or footer field.</p>
+
+                        <div className="space-y-1.5">
+                            <label htmlFor={`${tabsId}-date-format`} className="text-sm text-gray-600 font-medium">Date Format</label>
+                            <select
+                                id={`${tabsId}-date-format`}
+                                value={localSettings.dateFormat}
+                                onChange={(e) => update({ dateFormat: e.target.value as DateFormat })}
+                                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+                            >
+                                {DATE_FORMATS.map((format) => <option key={format} value={format}>{DATE_FORMAT_LABELS[format]}</option>)}
+                            </select>
+                            <p className="text-xs text-gray-500">Today: <span data-testid="date-example">{formatDate(new Date(), localSettings.dateFormat)}</span></p>
                         </div>
 
                         <div>
@@ -914,6 +950,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     label="Left"
                                     name="Header left"
                                     value={localSettings.headerLeft}
+                                    onFocus={field('headerLeft')}
                                     onChange={(v) => update({ headerLeft: v })}
                                     placeholder="Title"
                                 />
@@ -921,6 +958,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     label="Center"
                                     name="Header center"
                                     value={localSettings.headerCenter}
+                                    onFocus={field('headerCenter')}
                                     onChange={(v) => update({ headerCenter: v })}
                                     placeholder=""
                                 />
@@ -928,6 +966,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     label="Right"
                                     name="Header right"
                                     value={localSettings.headerRight}
+                                    onFocus={field('headerRight')}
                                     onChange={(v) => update({ headerRight: v })}
                                     placeholder="{date}"
                                 />
@@ -941,6 +980,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     label="Left"
                                     name="Footer left"
                                     value={localSettings.footerLeft}
+                                    onFocus={field('footerLeft')}
                                     onChange={(v) => update({ footerLeft: v })}
                                     placeholder="Confidential"
                                 />
@@ -948,6 +988,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     label="Center"
                                     name="Footer center"
                                     value={localSettings.footerCenter}
+                                    onFocus={field('footerCenter')}
                                     onChange={(v) => update({ footerCenter: v })}
                                     placeholder="Page {page} of {pages}"
                                 />
@@ -955,6 +996,7 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                     label="Right"
                                     name="Footer right"
                                     value={localSettings.footerRight}
+                                    onFocus={field('footerRight')}
                                     onChange={(v) => update({ footerRight: v })}
                                     placeholder="{page}"
                                 />
