@@ -498,6 +498,8 @@ export function addCodeLanguageLabels(container: HTMLElement, settings?: StyleSe
   });
 }
 
+type TableOptions = Partial<Pick<StyleSettings, 'tableRepeatHeader' | 'tableSplitShort' | 'tableFitWidth'>>;
+
 /**
  * Restructures every `<table>`'s `<tbody>` so that each row (`<tr>`) is
  * wrapped in its own single-row `<tbody>` element.
@@ -520,9 +522,13 @@ export function addCodeLanguageLabels(container: HTMLElement, settings?: StyleSe
  *
  * @param container The DOM element containing the rendered HTML
  */
-export function normalizeTablesForPagination(container: HTMLElement, repeatHeader = true): void {
+export function normalizeTablesForPagination(container: HTMLElement, options: TableOptions = {}): void {
+  const { tableRepeatHeader = true, tableSplitShort = 'half', tableFitWidth = true } = options;
   container.querySelectorAll('table').forEach((table) => {
-    table.toggleAttribute('data-repeat-header', repeatHeader);
+    // Read by the Paged.js handlers, which do not get the settings.
+    table.toggleAttribute('data-repeat-header', tableRepeatHeader);
+    table.setAttribute('data-split-short', tableSplitShort);
+    table.toggleAttribute('data-fit-width', tableFitWidth);
 
     table.querySelectorAll(':scope > tbody').forEach((tbody) => {
       const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>(':scope > tr'));
@@ -628,7 +634,7 @@ export async function postProcessHtml(
   // other transforms), then callouts (transform blockquotes), then mermaid,
   // then code labels, then math.
   showBlockedImages(container);
-  normalizeTablesForPagination(container, settings?.tableRepeatHeader ?? true);
+  normalizeTablesForPagination(container, settings);
   normalizeTableCellLineBreaks(container);
   renderWorksheets(container);
   markCheckedTasks(container);

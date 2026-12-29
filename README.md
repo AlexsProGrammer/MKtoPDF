@@ -11,7 +11,7 @@ MKtoPDF is a high-performance, privacy-focused Markdown editor and PDF export en
 -   **🚀 High Performance**: Powered by a Web Worker to ensure the UI remains smooth even with large documents.
 -   **🔐 Privacy Centered**: All processing happens in your browser. Your documents are not sent anywhere, and nothing is loaded from other websites without your permission. See [Privacy](#privacy).
 -   **📑 Professional PDF Export**: Real-time print preview and high-quality PDF generation using Paged.js.
--   **📊 Multi-Page Tables**: Long tables continue across pages with an optional repeated header, wide tables shrink to fit, and you are warned if content may be cut off.
+-   **📊 Multi-Page Tables**: Tables continue across pages with an optional repeated header, or short ones can stay in one piece. Wide tables are scaled down to fit, table size and colors can be set under **Style Settings** → **Tables**, and you are warned if content may be cut off.
 -   **📐 Math & Diagrams**: Native support for **LaTeX** (via KaTeX) and **Mermaid.js** diagrams.
 -   **💾 Auto-Save**: Your documents are saved in the browser (IndexedDB) as you type, and you are told if saving fails. Browser storage is not a backup: it can be cleared, and Safari may delete the data of sites that were not used for some time. **Download all** in the document list saves everything to one file.
 -   **🗂️ Documents and Files**: Keep several documents, open and save `.md` files with their images inside, and paste or drop pictures into the text.

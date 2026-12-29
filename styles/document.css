@@ -215,6 +215,8 @@
   border-spacing: 0;
   width: 100%;
   margin: 1.25em 0;
+  /* The chosen size, and what a wide table is made smaller by to fit (set on the table). */
+  font-size: calc(1em * var(--md-table-scale, 1) * var(--md-table-fit, 1));
   border-radius: 10px;
   border: 1px solid var(--md-table-border, #e2e8f0);
   break-inside: auto;
@@ -223,12 +225,13 @@
 :is(.prose-preview, .pagedjs_page_content) :is(th, td) {
   border-bottom: 1px solid var(--md-table-border, #e2e8f0);
   border-right: 1px solid var(--md-table-border, #e2e8f0);
-  padding: 10px 14px;
+  padding: calc(10px * var(--md-table-scale, 1) * var(--md-table-fit, 1)) calc(14px * var(--md-table-scale, 1) * var(--md-table-fit, 1));
   text-align: left;
 }
 :is(.prose-preview, .pagedjs_page_content) :is(th, td):last-child { border-right: none; }
 /* Each row has its own tbody (see normalizeTablesForPagination), which carries these classes. */
 :is(.prose-preview, .pagedjs_page_content) tbody.md-row-last td { border-bottom: none; }
+:is(.prose-preview, .pagedjs_page_content) tbody td { background-color: var(--md-table-row-bg, transparent); }
 :is(.prose-preview, .pagedjs_page_content) tbody.md-row-even td { background-color: var(--md-table-stripe-bg, #fafbfc); }
 :is(.prose-preview, .pagedjs_page_content) th {
   background: var(--md-table-header-bg, #f1f5f9);

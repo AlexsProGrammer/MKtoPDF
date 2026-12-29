@@ -178,7 +178,7 @@ describe('normalizeTablesForPagination: groups and markers', () => {
     const container = makeContainer('<table><tbody><tr><td>1</td></tr></tbody></table>');
     normalizeTablesForPagination(container);
     expect(container.querySelector('table')!.hasAttribute('data-repeat-header')).toBe(true);
-    normalizeTablesForPagination(container, false);
+    normalizeTablesForPagination(container, { tableRepeatHeader: false });
     expect(container.querySelector('table')!.hasAttribute('data-repeat-header')).toBe(false);
   });
 });

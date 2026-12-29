@@ -1,11 +1,31 @@
-/** Shrinks tables that are wider than the page, before pagination starts. */
-export const FIT_CLASSES = ['md-table-fit-1', 'md-table-fit-2', 'md-table-fit-3'];
+/** Measures tables before pagination: fits wide ones to the page and notes each height. */
 export const TALL_ROW_PX = 240;
+/** Text smaller than this can hardly be read, so long words are broken instead. */
+export const MIN_FIT_SCALE = 0.5;
+const FIT_ATTEMPTS = 5;
+
+/** Makes a too wide table smaller, and breaks words if that is not allowed or not enough. */
+function fitWidth(table: HTMLTableElement, source: HTMLTableElement): void {
+  const available = () => table.parentElement!.clientWidth;
+  const width = () => table.getBoundingClientRect().width;
+  const tooWide = () => width() > available() + 1;
+  if (source.hasAttribute('data-fit-width')) {
+    let scale = 1;
+    for (let i = 0; i < FIT_ATTEMPTS && tooWide() && scale > MIN_FIT_SCALE; i++) {
+      // A little less than the ratio, because borders do not shrink.
+      scale = Math.max(MIN_FIT_SCALE, scale * (available() / width()) * 0.99);
+      for (const t of [table, source]) t.style.setProperty('--md-table-fit', scale.toFixed(3));
+    }
+  }
+  if (tooWide()) for (const t of [table, source]) t.classList.add('md-table-wrap');
+}
 
 /** Same column widths on every page, and top alignment for rows that may split. */
 function freezeLayout(measured: HTMLTableElement, source: HTMLTableElement): void {
-  const tableWidth = measured.getBoundingClientRect().width;
+  const { width: tableWidth, height } = measured.getBoundingClientRect();
   if (!tableWidth) return;
+  // Known before the table is laid out, when only some of its rows are on the page.
+  source.setAttribute('data-height', String(Math.ceil(height)));
   Array.from(measured.rows).forEach((row, r) => {
     const target = source.rows[r];
     if (row.getBoundingClientRect().height > TALL_ROW_PX) target.classList.add('md-row-tall');
@@ -26,10 +46,15 @@ export async function ensureTableFitHandlerRegistered(): Promise<void> {
         const blocks = Array.from(parsed.children).filter((c) => c.matches('table') || c.querySelector('table'));
         if (!blocks.length) return;
         await document.fonts?.ready;
+        // Inside a page, so that fonts and sizes from the style settings apply.
+        const page = document.createElement('div');
+        page.className = 'pagedjs_page';
+        page.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;';
         const host = document.createElement('div');
         host.className = 'pagedjs_page_content';
-        host.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;width:var(--md-export-content-width);max-width:none;';
-        document.body.appendChild(host);
+        host.style.cssText = 'width:min(var(--md-max-width, 900px), var(--md-export-content-width));max-width:none;columns:auto;';
+        page.appendChild(host);
+        document.body.appendChild(page);
         try {
           for (const block of blocks) {
             const copy = block.cloneNode(true) as Element;
@@ -37,12 +62,11 @@ export async function ensureTableFitHandlerRegistered(): Promise<void> {
             const src = block.matches('table') ? [block] : Array.from(block.querySelectorAll('table'));
             const cop = copy.matches('table') ? [copy] : Array.from(copy.querySelectorAll('table'));
             cop.forEach((t, i) => {
-              const tooWide = () => t.getBoundingClientRect().width > (t.parentElement!.clientWidth || host.clientWidth) + 1;
-              for (const cls of FIT_CLASSES) { if (!tooWide()) break; t.classList.add(cls); src[i].classList.add(cls); }
+              fitWidth(t as HTMLTableElement, src[i] as HTMLTableElement);
               freezeLayout(t as HTMLTableElement, src[i] as HTMLTableElement);
             });
           }
-        } finally { host.remove(); }
+        } finally { page.remove(); }
       }
     }
     registerHandlers(TableFitHandler);

@@ -22,7 +22,7 @@ interface PreviewPaneProps {
 
 const PX_PER_MM = 96 / 25.4;
 /** Elements that move to the next page instead of being cut. */
-const UNBREAKABLE = 'img, .mermaid-diagram, tbody, thead, .katex-display, .md-ws-space, .md-ws-row, .callout-title, h1, h2, h3, h4';
+const UNBREAKABLE = 'table[data-split-short="never"], img, .mermaid-diagram, tbody, thead, .katex-display, .md-ws-space, .md-ws-row, .callout-title, h1, h2, h3, h4';
 // Kept from the start: Paged.js switches ResizeObserver off while it lays out pages.
 const SizeObserver = typeof ResizeObserver === 'undefined' ? undefined : ResizeObserver;
 
@@ -44,8 +44,8 @@ export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
   const [retryCount, setRetryCount] = useState(0);
 
   // Only these settings change the elements. Colors, sizes and fonts are CSS variables.
-  const { codeBlockLineNumbers, tableRepeatHeader, calloutColors } = styleSettings;
-  const contentKey = JSON.stringify([codeBlockLineNumbers, tableRepeatHeader, calloutColors, retryCount]);
+  const { codeBlockLineNumbers, tableRepeatHeader, tableSplitShort, tableFitWidth, calloutColors } = styleSettings;
+  const contentKey = JSON.stringify([codeBlockLineNumbers, tableRepeatHeader, tableSplitShort, tableFitWidth, calloutColors, retryCount]);
   const settingsRef = useRef(styleSettings);
   settingsRef.current = styleSettings;
 

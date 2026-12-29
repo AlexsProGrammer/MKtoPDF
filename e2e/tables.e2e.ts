@@ -151,6 +151,80 @@ for (let n = 0; n <= 20; n++) {
   });
 }
 
+// A table that ends right at the bottom of a page must not lose its last row there.
+const short = table(5);
+const BOTTOM: Record<string, string> = {
+  'short table': short,
+  'short table in a callout': '> [!note] Title\n> \n' + quote(short) + '\n',
+  'short table with a tall header': short.replace('| Id |', '| Identifier<br>second |'),
+  'short table in a list': '- item\n\n' + short.split('\n').map((line) => `  ${line}`).join('\n'),
+};
+for (const [name, markdown] of Object.entries(BOTTOM)) {
+  for (let n = 14; n <= 22; n++) {
+    test(`preview: ${name} after ${n} paragraphs`, async ({ page }) => {
+      const c = { name, markdown: paragraphs(n) + markdown + after };
+      await open(page, c);
+      expectComplete(c.markdown, await render(page, 'preview'));
+    });
+  }
+}
+
+// A tall row is split, and the line at the cut needs room for the padding below it.
+const tallRows = () => {
+  let line = 0;
+  return table(5, () => range(14).map(() => id('L', ++line)).join('<br>'));
+};
+for (const before of [17, 24]) {
+  test(`preview: tall rows in a callout after ${before} paragraphs`, async ({ page }) => {
+    const markdown = paragraphs(before) + '> [!note] Title\n> \n' + quote(tallRows()) + '\n' + after;
+    const c = { name: '', markdown, settings: { fontSize: 15, pageSize: 'Letter' } };
+    await open(page, c);
+    expectComplete(c.markdown, await render(page, 'preview'));
+  });
+}
+
+/** How many of the table's rows are on each page. */
+const rowsPerPage = (page: Page) => page.evaluate(() => {
+  const doc = document.querySelector<HTMLIFrameElement>('iframe[title="Print preview pages"]')!.contentDocument!;
+  return Array.from(doc.querySelectorAll('.pagedjs_page_content'), (area) => (area.textContent!.match(/R\d{3}/g) ?? []).length);
+});
+
+// Of 5 rows, 3 fit after 18 paragraphs and 2 after 19.
+for (const [split, before, rows] of [
+  ['always', 18, [3, 2]], ['half', 18, [3, 2]], ['never', 18, [0, 5]],
+  ['always', 19, [2, 3]], ['half', 19, [0, 5]],
+] as const) {
+  test(`preview: short table after ${before} paragraphs, split ${split}`, async ({ page }) => {
+    const c = { name: '', markdown: paragraphs(before) + short + after, settings: { tableSplitShort: split } };
+    await open(page, c);
+    expectComplete(c.markdown, await render(page, 'preview'));
+    expect(await rowsPerPage(page)).toEqual(rows);
+  });
+}
+
+test('preview: a long table still splits when short ones are kept together', async ({ page }) => {
+  const c = { name: '', markdown: paragraphs(19) + table(60) + after, settings: { tableSplitShort: 'never' } };
+  await open(page, c);
+  expectComplete(c.markdown, await render(page, 'preview'));
+  expect((await rowsPerPage(page))[0]).toBeGreaterThan(0);
+});
+
+for (const fit of [true, false]) {
+  test(`preview: wide table in large text with scaling ${fit ? 'on' : 'off'}`, async ({ page }) => {
+    const c = { name: '', markdown: '# Head\n\n' + wide + after, settings: { fontSize: 22, tableFitWidth: fit } };
+    await open(page, c);
+    expectComplete(c.markdown, await render(page, 'preview'));
+    const result = await page.evaluate(() => {
+      const doc = document.querySelector<HTMLIFrameElement>('iframe[title="Print preview pages"]')!.contentDocument!;
+      const table = doc.querySelector('table')!;
+      return { fontSize: parseFloat(doc.defaultView!.getComputedStyle(table).fontSize), overflow: table.getBoundingClientRect().width - table.parentElement!.getBoundingClientRect().width };
+    });
+    expect(result.overflow).toBeLessThan(2);
+    if (fit) expect(result.fontSize).toBeLessThan(22);
+    else expect(result.fontSize).toBe(22);
+  });
+}
+
 test('PDF file contains every row', async ({ page, context }) => {
   let pdftotext = true;
   try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); } catch { pdftotext = false; }
@@ -180,20 +254,20 @@ test('header repetition setting is saved and applied', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.prose-preview').first()).toContainText('R060', { timeout: 20_000 });
 
-  const openColors = async () => {
+  const openTables = async () => {
     await page.getByTitle('Style Settings').click();
-    await page.getByRole('tab', { name: 'Colors' }).click();
+    await page.getByRole('tab', { name: 'Tables' }).click();
     return page.getByRole('checkbox', { name: /Repeat table header/ });
   };
 
-  const checkbox = await openColors();
+  const checkbox = await openTables();
   await expect(checkbox).toBeChecked();
   await checkbox.uncheck();
   await page.getByRole('button', { name: 'Done' }).click();
 
   await page.reload();
   await expect(page.locator('.prose-preview').first()).toContainText('R060', { timeout: 20_000 });
-  await expect(await openColors()).not.toBeChecked();
+  await expect(await openTables()).not.toBeChecked();
   await page.getByRole('button', { name: 'Done' }).click();
 
   const result = await render(page, 'preview');

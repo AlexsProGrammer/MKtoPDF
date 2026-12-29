@@ -2,7 +2,7 @@ import { BUILT_IN_FONTS } from '../lib/fonts';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { Dialog } from './ui/Dialog';
 import { Tabs, tabIds } from './ui/Tabs';
-import { X, RotateCcw, Undo2, Bookmark, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2 } from 'lucide-react';
+import { X, RotateCcw, Undo2, Bookmark, Palette, Type, Layout, MessageSquare, FileText, Upload, Trash2, Grid3x3, Code2, Table } from 'lucide-react';
 import { StyleSettings, DEFAULT_STYLE_SETTINGS, CALLOUT_TYPES, CustomFont } from '../lib/styleSettings';
 import clsx from 'clsx';
 import { evenMargins, MARGIN_PRESETS, MARGIN_RANGE, MARGIN_SIDES, PAGE_SIZES, PageSize, paperDefault } from '../lib/paper';
@@ -21,11 +21,12 @@ interface StylesModalProps {
     canUndo: boolean;
 }
 
-type TabId = 'typography' | 'colors' | 'codeblocks' | 'callouts' | 'layout' | 'export' | 'worksheet' | 'presets';
+type TabId = 'typography' | 'colors' | 'tables' | 'codeblocks' | 'callouts' | 'layout' | 'export' | 'worksheet' | 'presets';
 
 const TABS: { id: TabId; label: string; icon: React.FC<any> }[] = [
     { id: 'typography', label: 'Typography', icon: Type },
     { id: 'colors', label: 'Colors', icon: Palette },
+    { id: 'tables', label: 'Tables', icon: Table },
     { id: 'codeblocks', label: 'Code Blocks', icon: Code2 },
     { id: 'callouts', label: 'Callouts', icon: MessageSquare },
     { id: 'layout', label: 'Layout', icon: Layout },
@@ -160,6 +161,21 @@ const MarginInput: React.FC<{ side: string; value: number; onChange: (mm: number
     );
 };
 
+const CheckOption: React.FC<{ label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }> = ({ label, hint, checked, onChange }) => (
+    <label className="flex items-center justify-between gap-3 p-4 bg-surface border border-line rounded-2xl">
+        <div>
+            <p className="text-sm font-medium text-ink">{label}</p>
+            <p className="text-xs text-subtle">{hint}</p>
+        </div>
+        <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+            className="w-5 h-5 rounded border-line-strong text-accent-ink focus:ring-indigo-500"
+        />
+    </label>
+);
+
 type MarginChoice = 'normal' | 'narrow' | 'wide' | 'custom';
 
 function marginChoice(margins: StyleSettings['margins']): MarginChoice {
@@ -212,11 +228,12 @@ const FontDropdown: React.FC<{
 // Reset-confirm modal
 // ---------------------------------------------------------------------------
 
-type ResetSectionId = 'typography' | 'colors' | 'callouts' | 'layout' | 'headerFooter' | 'customFonts' | 'worksheet' | 'codeBlocks';
+type ResetSectionId = 'typography' | 'colors' | 'tables' | 'callouts' | 'layout' | 'headerFooter' | 'customFonts' | 'worksheet' | 'codeBlocks';
 
 const RESET_SECTIONS: { id: ResetSectionId; label: string; desc: string }[] = [
     { id: 'typography',   label: 'Typography',     desc: 'Fonts, font size, line height' },
-    { id: 'colors',       label: 'Colors',          desc: 'All color settings' },
+    { id: 'colors',       label: 'Colors',          desc: 'All color settings except tables' },
+    { id: 'tables',       label: 'Tables',          desc: 'Table page breaks, size and colors' },
     { id: 'callouts',     label: 'Callouts',        desc: 'Callout text color and per-type overrides' },
     { id: 'layout',       label: 'Layout',          desc: 'Paper size, margins, content width and alignment' },
     { id: 'headerFooter', label: 'Header & Footer', desc: 'Header/footer content, color and date format' },
@@ -243,11 +260,17 @@ function applyPartialReset(current: StyleSettings, sections: Set<ResetSectionId>
         next.paragraphColor = d.paragraphColor;
         next.backgroundColor = d.backgroundColor;
         next.codeBgColor = d.codeBgColor; next.codeTextColor = d.codeTextColor;
-        next.tableBorderColor = d.tableBorderColor; next.tableHeaderBg = d.tableHeaderBg;
-        next.tableHeaderColor = d.tableHeaderColor; next.tableStripeColor = d.tableStripeColor;
-        next.tableRepeatHeader = d.tableRepeatHeader;
         next.linkColor = d.linkColor;
         next.plainBackgrounds = d.plainBackgrounds;
+    }
+    if (sections.has('tables')) {
+        next.tableBorderColor = d.tableBorderColor; next.tableHeaderBg = d.tableHeaderBg;
+        next.tableHeaderColor = d.tableHeaderColor; next.tableStripeColor = d.tableStripeColor;
+        next.tableRowBg = d.tableRowBg;
+        next.tableRepeatHeader = d.tableRepeatHeader;
+        next.tableSplitShort = d.tableSplitShort;
+        next.tableFitWidth = d.tableFitWidth;
+        next.tableScale = d.tableScale;
     }
     if (sections.has('callouts')) {
         next.calloutTextColor = d.calloutTextColor;
@@ -718,42 +741,57 @@ export const StylesModal: React.FC<StylesModalProps> = ({
                                 </div>
                             </div>
 
-                            <div className="border-t border-line-soft pt-4">
-                                <h3 className="text-sm font-semibold text-ink-soft mb-3">Tables</h3>
-                                <div className="space-y-3">
-                                    <ColorInput
-                                        label="Header Background"
-                                        value={localSettings.tableHeaderBg}
-                                        onChange={(v) => update({ tableHeaderBg: v })}
-                                    />
-                                    <ColorInput
-                                        label="Header Text"
-                                        value={localSettings.tableHeaderColor}
-                                        onChange={(v) => update({ tableHeaderColor: v })}
-                                    />
-                                    <ColorInput
-                                        label="Row Stripe"
-                                        value={localSettings.tableStripeColor}
-                                        onChange={(v) => update({ tableStripeColor: v })}
-                                    />
-                                    <ColorInput
-                                        label="Border"
-                                        value={localSettings.tableBorderColor}
-                                        onChange={(v) => update({ tableBorderColor: v })}
-                                    />
-                                    <label className="flex items-center justify-between gap-3 p-4 bg-surface border border-line rounded-2xl">
-                                        <div>
-                                            <p className="text-sm font-medium text-ink">Repeat table header on every page</p>
-                                            <p className="text-xs text-subtle">Shows the column names again when a table continues on a new page.</p>
-                                        </div>
-                                        <input
-                                            type="checkbox"
-                                            checked={localSettings.tableRepeatHeader}
-                                            onChange={(e) => update({ tableRepeatHeader: e.target.checked })}
-                                            className="w-5 h-5 rounded border-line-strong text-accent-ink focus:ring-indigo-500"
-                                        />
-                                    </label>
+                        </div>
+                    )}
+
+                    {activeTab === 'tables' && (
+                        <div className="space-y-5">
+                            <div className="space-y-3">
+                                <h3 className="text-sm font-semibold text-ink-soft">Page breaks and size</h3>
+                                <div className="space-y-1.5 p-4 bg-surface border border-line rounded-2xl">
+                                    <label htmlFor={`${tabsId}-split-short`} className="text-sm font-medium text-ink">Split short tables</label>
+                                    <p id={`${tabsId}-split-short-hint`} className="text-xs text-subtle">For tables that fit on one page but not into the space left. A table that is not split moves to the next page.</p>
+                                    <select
+                                        id={`${tabsId}-split-short`}
+                                        aria-describedby={`${tabsId}-split-short-hint`}
+                                        value={localSettings.tableSplitShort}
+                                        onChange={(e) => update({ tableSplitShort: e.target.value as StyleSettings['tableSplitShort'] })}
+                                        className="w-full px-3 py-2 text-sm border border-line rounded-lg bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                    >
+                                        <option value="always">Always, to fill the page</option>
+                                        <option value="half">Only if more than 50% of the rows fit</option>
+                                        <option value="never">Never</option>
+                                    </select>
                                 </div>
+                                <CheckOption
+                                    label="Repeat table header on every page"
+                                    hint="Shows the column names again when a table continues on a new page."
+                                    checked={localSettings.tableRepeatHeader}
+                                    onChange={(v) => update({ tableRepeatHeader: v })}
+                                />
+                                <CheckOption
+                                    label="Scale down wide tables to fit"
+                                    hint="When off, the text keeps its size and long words are broken instead."
+                                    checked={localSettings.tableFitWidth}
+                                    onChange={(v) => update({ tableFitWidth: v })}
+                                />
+                                <SliderInput
+                                    label="Table Size"
+                                    value={localSettings.tableScale}
+                                    min={50}
+                                    max={120}
+                                    step={5}
+                                    unit="%"
+                                    onChange={(v) => update({ tableScale: v })}
+                                />
+                            </div>
+                            <div className="space-y-3 border-t border-line-soft pt-4">
+                                <h3 className="text-sm font-semibold text-ink-soft">Colors</h3>
+                                <ColorInput label="Header Background" value={localSettings.tableHeaderBg} onChange={(v) => update({ tableHeaderBg: v })} />
+                                <ColorInput label="Header Text" value={localSettings.tableHeaderColor} onChange={(v) => update({ tableHeaderColor: v })} />
+                                <ColorInput label="Odd Rows" value={localSettings.tableRowBg} placeholder="none" onChange={(v) => update({ tableRowBg: v })} />
+                                <ColorInput label="Even Rows" value={localSettings.tableStripeColor} onChange={(v) => update({ tableStripeColor: v })} />
+                                <ColorInput label="Border" value={localSettings.tableBorderColor} onChange={(v) => update({ tableBorderColor: v })} />
                             </div>
                         </div>
                     )}

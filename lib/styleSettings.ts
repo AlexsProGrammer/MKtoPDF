@@ -40,7 +40,11 @@ export interface StyleSettings {
     tableHeaderBg: string;
     tableHeaderColor: string;
     tableStripeColor: string;
+    tableRowBg: string;                                     // empty means no fill
     tableRepeatHeader: boolean;
+    tableSplitShort: 'always' | 'half' | 'never';           // when a table that fits on a page may be split
+    tableFitWidth: boolean;                                 // make wide tables smaller until they fit
+    tableScale: number;                                     // text and padding of tables, in percent
 
     // Layout
     maxContentWidth: number; // in px (600-1200)
@@ -101,7 +105,11 @@ export const DEFAULT_STYLE_SETTINGS: StyleSettings = {
     tableHeaderBg: '#f1f5f9',
     tableHeaderColor: '#475569',
     tableStripeColor: '#fafbfc',
+    tableRowBg: '',
     tableRepeatHeader: true,
+    tableSplitShort: 'half',
+    tableFitWidth: true,
+    tableScale: 100,
     maxContentWidth: 900,
     paragraphAlign: 'left',
     orientation: 'portrait',
@@ -149,6 +157,7 @@ const NUMBER_RANGES: Partial<Record<keyof StyleSettings, [number, number]>> = {
     fontSize: [12, 24],
     lineHeight: [1.2, 2.2],
     maxContentWidth: [500, 1400],
+    tableScale: [50, 120],
     worksheetLineHeightMm: [4, 15],
     worksheetGridSizeMm: [3, 15],
 };
@@ -159,6 +168,7 @@ const CHOICES: Partial<Record<keyof StyleSettings, string[]>> = {
     pageSize: [...PAGE_SIZES],
     paragraphAlign: ['left', 'justify'],
     worksheetSpaceBorder: ['none', 'dashed', 'solid'],
+    tableSplitShort: ['always', 'half', 'never'],
 };
 
 // Colors are written into CSS, where url(...) would load a file.
@@ -251,6 +261,8 @@ export function stylesToCSSVars(settings: StyleSettings): Record<string, string>
         '--md-table-header-bg': settings.tableHeaderBg || '#f1f5f9',
         '--md-table-header-color': settings.tableHeaderColor || '#475569',
         '--md-table-stripe-bg': settings.tableStripeColor || '#fafbfc',
+        '--md-table-row-bg': settings.tableRowBg || 'transparent',
+        '--md-table-scale': `${settings.tableScale / 100}`,
         '--md-max-width': `${settings.maxContentWidth}px`,
         '--md-p-align': settings.paragraphAlign,
     };

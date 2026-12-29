@@ -80,9 +80,9 @@ test('every settings tab has no serious problems, and arrows move between tabs',
   await open(page);
   await button(page, 'Style Settings').click();
   const tabs = page.getByRole('dialog').getByRole('tab');
-  await expect(tabs).toHaveCount(8);
+  await expect(tabs).toHaveCount(9);
   await tabs.first().focus();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     await expect(tabs.nth(i)).toBeFocused();
     await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
     await expectNoSeriousProblems(page);

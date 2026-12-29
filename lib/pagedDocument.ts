@@ -17,12 +17,8 @@ export function toPagedContent(wrapper: HTMLElement): DocumentFragment {
 }
 
 export const PAGED_TABLE_CSS = `
-  .pagedjs_page_content table.md-table-fit-1 { font-size: 0.85em; }
-  .pagedjs_page_content table.md-table-fit-1 :is(th, td) { padding: 6px 8px; }
-  .pagedjs_page_content table.md-table-fit-2 { font-size: 0.7em; }
-  .pagedjs_page_content table.md-table-fit-2 :is(th, td) { padding: 4px 5px; letter-spacing: 0; }
-  .pagedjs_page_content table.md-table-fit-3 { table-layout: fixed; }
-  .pagedjs_page_content table.md-table-fit-3 :is(th, td) { overflow-wrap: anywhere; overflow: clip; }
+  .pagedjs_page_content table.md-table-wrap { table-layout: fixed; }
+  .pagedjs_page_content table.md-table-wrap :is(th, td) { overflow-wrap: anywhere; overflow: clip; letter-spacing: 0; }
   .pagedjs_page_content tr.md-row-tall > td { vertical-align: top; }
   .pagedjs_page_content .callout { overflow: clip; }
 `;

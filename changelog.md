@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Tables** tab in the style settings: split short tables only if more than half of their rows fit (the default), always, or never, repeat the header (moved here from "Colors"), scale down wide tables or break their words instead, table size from 50 to 120 %, and a color for odd rows next to the one for even rows
+
+### Changed
+- **Wide tables** are scaled just as far as needed, not in fixed steps
+- **Reset**: table colors belong to "Tables", no longer to "Colors"
+
+### Fixed
+- **Rows lost at the end of a page**: a row or a line of a tall row that only just fitted could be missing from the PDF
+- **Table headers** are no longer cut in two at the end of a page
+- **Wide tables** are measured with your fonts and sizes
+
 ## [1.0.0] - 2026-12-29
 
 Choose the paper, save your style as a preset, look closer at the pages, and work in dark mode. Existing documents and settings keep working, and stay on A4.
