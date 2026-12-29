@@ -81,7 +81,7 @@ export const Dialog: React.FC<DialogProps> = ({ labelledBy, label, onClose, allo
       aria-label={label}
       data-allows-export={allowsExport || undefined}
       tabIndex={-1}
-      className={clsx('fixed inset-0 flex bg-black/50 focus:outline-none', className ?? 'z-50 items-center justify-center p-4')}
+      className={clsx('fixed inset-0 flex text-ink bg-black/50 focus:outline-none', className ?? 'z-50 items-center justify-center p-4')}
       onMouseDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && pressedOutside.current) onClose(); }}
     >
@@ -104,14 +104,14 @@ export const MessageDialog: React.FC<MessageDialogProps> = ({ title, onClose, ch
   return (
     // Above Page Preview and the image window.
     <Dialog labelledBy={titleId} onClose={onClose} className="z-[120] items-center justify-center p-4">
-      <div className="flex max-h-full w-full max-w-md flex-col rounded-2xl border border-gray-200 bg-white shadow-2xl">
-        <h2 id={titleId} className="px-6 pt-5 pb-3 text-lg font-bold text-gray-900">{title}</h2>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-6 pb-4 text-sm text-gray-700 space-y-3">{children}</div>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-6 py-4">{actions}</div>
+      <div className="flex max-h-full w-full max-w-md flex-col rounded-2xl border border-line bg-surface shadow-2xl">
+        <h2 id={titleId} className="px-6 pt-5 pb-3 text-lg font-bold text-ink">{title}</h2>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-6 pb-4 text-sm text-ink-soft space-y-3">{children}</div>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-line-soft px-6 py-4">{actions}</div>
       </div>
     </Dialog>
   );
 };
 
-export const secondary = 'px-4 py-2 text-sm font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50';
+export const secondary = 'px-4 py-2 text-sm font-medium text-muted border border-line rounded-lg hover:bg-canvas';
 export const primary = 'px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700';

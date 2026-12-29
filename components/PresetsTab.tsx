@@ -16,7 +16,7 @@ interface PresetsTabProps {
 
 /** A small page in the look of the preset. */
 const Sample: React.FC<{ settings: StyleSettings }> = ({ settings }) => (
-    <div role="img" aria-label="Example of the preset" className="overflow-hidden rounded-xl border border-gray-200">
+    <div role="img" aria-label="Example of the preset" className="overflow-hidden rounded-xl border border-line">
         <div
             aria-hidden="true"
             className={clsx('prose-preview p-4', settings.plainBackgrounds && 'md-plain')}
@@ -33,8 +33,8 @@ const Sample: React.FC<{ settings: StyleSettings }> = ({ settings }) => (
     </div>
 );
 
-const smallButton = 'flex items-center justify-center rounded p-1.5 text-gray-600 hover:bg-gray-100';
-const button = 'px-3 py-1.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40';
+const smallButton = 'flex items-center justify-center rounded p-1.5 text-muted hover:bg-sunken';
+const button = 'px-3 py-1.5 text-sm font-medium text-ink-soft border border-line rounded-lg hover:bg-canvas disabled:opacity-40';
 
 export const PresetsTab: React.FC<PresetsTabProps> = ({ settings, onApply, onUndo }) => {
     const { presets, included, add, rename, remove } = useStylePresets();
@@ -89,22 +89,22 @@ export const PresetsTab: React.FC<PresetsTabProps> = ({ settings, onApply, onUnd
             type="button"
             onClick={() => setSelected(preset)}
             aria-pressed={selected?.name === preset.name && 'settings' in selected === 'settings' in preset}
-            className="min-w-0 flex-1 text-left rounded-xl border-2 border-gray-200 px-3 py-2 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 hover:border-gray-300"
+            className="min-w-0 flex-1 text-left rounded-xl border-2 border-line px-3 py-2 aria-pressed:border-indigo-500 aria-pressed:bg-accent-soft hover:border-line-strong"
         >
-            <span className="block truncate text-sm font-medium text-gray-800">{preset.name}</span>
-            {'description' in preset && <span className="block text-xs text-gray-600">{preset.description}</span>}
+            <span className="block truncate text-sm font-medium text-ink">{preset.name}</span>
+            {'description' in preset && <span className="block text-xs text-muted">{preset.description}</span>}
         </button>
     );
 
     return (
         <div className="space-y-5">
             <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-gray-700">Included</h3>
+                <h3 className="text-sm font-semibold text-ink-soft">Included</h3>
                 {included.map((preset) => <div key={preset.name} className="flex">{choice(preset)}</div>)}
             </div>
 
-            <div className="space-y-2 border-t border-gray-100 pt-4">
-                <h3 className="text-sm font-semibold text-gray-700">Your presets</h3>
+            <div className="space-y-2 border-t border-line-soft pt-4">
+                <h3 className="text-sm font-semibold text-ink-soft">Your presets</h3>
                 {presets.map((preset) => (
                     <div key={preset.name} className="flex items-center gap-1">
                         {renaming?.from === preset.name ? (
@@ -119,7 +119,7 @@ export const PresetsTab: React.FC<PresetsTabProps> = ({ settings, onApply, onUnd
                                     if (e.key === 'Escape') { e.preventDefault(); setRenaming(null); }
                                 }}
                                 onBlur={commitRename}
-                                className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                                className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-sm"
                             />
                         ) : choice(preset)}
                         <button type="button" className={smallButton} aria-label={`Rename ${preset.name}`} title="Rename" onClick={() => setRenaming({ from: preset.name, to: preset.name })}><Pencil size={14} /></button>
@@ -133,7 +133,7 @@ export const PresetsTab: React.FC<PresetsTabProps> = ({ settings, onApply, onUnd
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Name for the current settings"
-                        className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                        className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-sm"
                     />
                     <button type="submit" className={button} disabled={!name.trim()}>Save</button>
                 </form>
@@ -156,7 +156,7 @@ export const PresetsTab: React.FC<PresetsTabProps> = ({ settings, onApply, onUnd
 
             {preview && (
                 // Stays in view below the list.
-                <div className="sticky -bottom-5 -mx-4 md:-mx-6 space-y-2 border-t border-gray-200 bg-white px-4 md:px-6 py-3">
+                <div className="sticky -bottom-5 -mx-4 md:-mx-6 space-y-2 border-t border-line bg-surface px-4 md:px-6 py-3">
                     <Sample settings={preview} />
                     <button type="button" onClick={apply} className="w-full rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
                         Apply "{selected!.name}"

@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 
 const WIDTHS = [375, 768, 1024, 1400];
-const ACTIONS = ['Documents', 'Page break lines', 'Page Preview', 'Style Settings', 'Open file', 'Save file', 'Keyboard shortcuts', 'Print help'];
+const ACTIONS = ['Documents', 'Page break lines', 'Page Preview', 'Style Settings', 'Open file', 'Save file', 'Appearance', 'Keyboard shortcuts', 'Print help'];
 const PREVIEW = 'iframe[title="Print preview pages"]';
 const DOCUMENT = `# Title\n\n${'A paragraph with enough words to fill a line or two of the page. '.repeat(8)}\n\n`.repeat(12) + 'END';
 

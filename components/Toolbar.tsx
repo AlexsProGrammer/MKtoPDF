@@ -190,13 +190,13 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
   const colorPicker = (label: string, value: string, onChange: (v: string) => void, apply: () => void) => (
     <Menu {...menuProps} label={label} role="dialog">
       <div className="px-3 py-2 flex flex-col gap-2">
-        <label className="text-xs font-medium text-gray-500">
+        <label className="text-xs font-medium text-subtle">
           {label}
           <input
             type="color"
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="block mt-1 w-full h-8 rounded border border-gray-200 cursor-pointer"
+            className="block mt-1 w-full h-8 rounded border border-line cursor-pointer"
             style={{ padding: 0 }}
           />
         </label>
@@ -323,7 +323,7 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
             onChange={(e) => onOrientationChange?.(e.target.value as 'portrait' | 'landscape')}
             title="Page Orientation"
             aria-label="Page Orientation"
-            className="text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 border-0 rounded-md px-1.5 py-1 cursor-pointer transition-colors"
+            className="text-xs font-medium text-muted bg-sunken hover:bg-line border-0 rounded-md px-1.5 py-1 cursor-pointer transition-colors"
           >
             <option value="portrait">Portrait</option>
             <option value="landscape">Landscape</option>
@@ -351,7 +351,7 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
 
   return (
     <>
-      <div className="relative z-30 bg-white border-b border-gray-200 shadow-sm">
+      <div className="relative z-30 bg-surface border-b border-line shadow-sm">
         <div
           ref={row}
           role="group"
@@ -365,8 +365,8 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
             </React.Fragment>
           ))}
         </div>
-        {more.left && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-white to-transparent" />}
-        {more.right && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent" />}
+        {more.left && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface to-transparent" />}
+        {more.right && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface to-transparent" />}
       </div>
 
       {openMenu?.name === 'paragraph' && (
@@ -426,11 +426,11 @@ const ToolbarComponent: React.FC<ToolbarProps> = ({
 
       {openMenu?.name === 'worksheet' && (
         <Menu {...menuProps} label="Worksheet elements">
-          <div role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-100">
+          <div role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-subtle uppercase tracking-wide border-b border-line-soft">
             Worksheet Elements
           </div>
           {WORKSHEET_OPTIONS.map(({ type, label, icon: Icon }) => (
-            <MenuItem key={type} icon={<Icon size={13} className="flex-shrink-0 text-gray-500" />}
+            <MenuItem key={type} icon={<Icon size={13} className="flex-shrink-0 text-subtle" />}
               onClick={() => run((s) => insertBlock(s, `:::${type}[5]:::`))}>
               {label}
             </MenuItem>

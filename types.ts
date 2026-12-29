@@ -6,6 +6,7 @@ export interface EditorProps {
   content: string;
   onChange: (value: string) => void;
   wordWrap?: boolean;
+  dark?: boolean;
   /** Called with the formats at the cursor, as JSON. */
   onFormatsChange?: (formats: string) => void;
   /** Called whenever the cursor or the selection moves. */

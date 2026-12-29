@@ -69,12 +69,12 @@ export class ErrorBoundary extends Component<Props, State> {
     public render() {
         if (this.state.hasError) {
             return (
-                <div className="flex flex-col items-center justify-center min-h-screen bg-red-50 text-red-900 p-4">
-                    <div className="bg-white p-6 rounded-lg shadow-lg max-w-lg w-full border border-red-200">
-                        <h1 className="text-2xl font-bold mb-4 text-red-600">Something went wrong</h1>
+                <div className="flex flex-col items-center justify-center min-h-screen bg-danger-soft text-danger-ink p-4">
+                    <div className="bg-surface p-6 rounded-lg shadow-lg max-w-lg w-full border border-danger-line">
+                        <h1 className="text-2xl font-bold mb-4 text-danger-ink">Something went wrong</h1>
                         <p className="mb-4">The application encountered an unexpected error.</p>
 
-                        <div className="bg-gray-100 p-3 rounded mb-6 overflow-auto max-h-40 text-sm font-mono text-gray-700">
+                        <div className="bg-sunken p-3 rounded mb-6 overflow-auto max-h-40 text-sm font-mono text-ink-soft">
                             {this.state.error?.message || "Unknown error"}
                         </div>
 
@@ -87,13 +87,13 @@ export class ErrorBoundary extends Component<Props, State> {
                             </button>
                             <button
                                 onClick={resetStyleSettings}
-                                className="w-full px-4 py-2 border border-red-200 text-red-700 rounded hover:bg-red-50 transition"
+                                className="w-full px-4 py-2 border border-danger-line text-danger-ink rounded hover:bg-danger-soft transition"
                             >
                                 Reset style settings
                             </button>
                             <button
                                 onClick={() => window.location.reload()}
-                                className="w-full px-4 py-2 border border-gray-200 text-gray-700 rounded hover:bg-gray-50 transition"
+                                className="w-full px-4 py-2 border border-line text-ink-soft rounded hover:bg-canvas transition"
                             >
                                 Reload
                             </button>

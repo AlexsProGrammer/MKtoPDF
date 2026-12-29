@@ -23,14 +23,14 @@ export const IconButton: React.FC<IconButtonProps> = ({ icon: Icon, label, title
     className={clsx(
       'p-1.5 rounded-md transition-colors',
       'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50',
-      active ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-200 hover:text-gray-900',
+      active ? 'bg-accent-wash text-accent-ink' : 'text-muted hover:bg-line hover:text-ink',
     )}
   >
     <Icon size={16} strokeWidth={2.5} />
   </button>
 );
 
-export const Separator: React.FC = () => <div className="w-px h-5 bg-gray-300 mx-0.5" />;
+export const Separator: React.FC = () => <div className="w-px h-5 bg-line-strong mx-0.5" />;
 
 export interface OpenMenu {
   name: string;
@@ -68,7 +68,7 @@ export const DropdownButton: React.FC<DropdownButtonProps> = ({
       className={clsx(
         'flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-md transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50',
-        open || active ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-200',
+        open || active ? 'bg-accent-wash text-accent-ink' : 'text-muted hover:bg-line',
       )}
     >
       {children}

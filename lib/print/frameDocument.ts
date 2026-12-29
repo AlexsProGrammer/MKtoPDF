@@ -29,7 +29,6 @@ const PRINT_LAYOUT = (size: string, widthMm: number) => `
 const SCREEN_LAYOUT = (width: number, height: number) => `
 .pagedjs_page { content-visibility: auto; contain-intrinsic-size: ${width}mm ${height}mm; }
 html { overflow: hidden; }
-body { background: #e9eaee; }
 .print-root { width: max-content; min-width: 100%; padding: 1rem; box-sizing: border-box; }
 .pagedjs_pages { display: flex; flex-direction: column; align-items: center; width: 100%; }
 .pagedjs_page { flex: none; margin-bottom: 2rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06); }

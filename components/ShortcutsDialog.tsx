@@ -12,11 +12,11 @@ export const ShortcutsDialog: React.FC<{ onClose: () => void }> = ({ onClose }) 
       {SHORTCUTS.map((shortcut) => (
         <React.Fragment key={shortcut.id}>
           <dt>{shortcut.label}</dt>
-          <dd><kbd className="font-mono text-xs px-1.5 py-0.5 rounded border border-gray-200 bg-gray-50">{shortcutKeys(shortcut)}</kbd></dd>
+          <dd><kbd className="font-mono text-xs px-1.5 py-0.5 rounded border border-line bg-canvas">{shortcutKeys(shortcut)}</kbd></dd>
         </React.Fragment>
       ))}
       <dt>Leave the editor</dt>
-      <dd><kbd className="font-mono text-xs px-1.5 py-0.5 rounded border border-gray-200 bg-gray-50">Esc, then Tab</kbd></dd>
+      <dd><kbd className="font-mono text-xs px-1.5 py-0.5 rounded border border-line bg-canvas">Esc, then Tab</kbd></dd>
     </dl>
   </MessageDialog>
 );

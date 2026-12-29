@@ -2,6 +2,8 @@
  * The print frames do not load the app's styles. Pages are laid out inside the app,
  * on top of Tailwind's reset, so the frames need the same starting point.
  */
+/* Printed pages are light, whatever the theme of the app. */
+:root { color-scheme: light; }
 *, ::before, ::after { box-sizing: border-box; border: 0 solid #e5e7eb; }
 html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; font-family: ui-sans-serif, system-ui, sans-serif; }
 body { margin: 0; line-height: inherit; }

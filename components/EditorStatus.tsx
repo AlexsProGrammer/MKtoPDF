@@ -38,7 +38,7 @@ export const EditorStatus: React.FC<{ content: string; cursor: CursorStore }> = 
 
   return (
     // Not a live region: it changes while typing.
-    <div role="group" aria-label="Editor status" className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-3 py-1 text-xs text-gray-600 whitespace-nowrap overflow-hidden">
+    <div role="group" aria-label="Editor status" className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-line bg-canvas px-3 py-1 text-xs text-muted whitespace-nowrap overflow-hidden">
       <span className="truncate">
         {result && (
           <>

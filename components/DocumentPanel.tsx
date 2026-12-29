@@ -29,7 +29,7 @@ function changedAt(time: number) {
   return date.toDateString() === new Date().toDateString() ? `Today, ${TIME.format(date)}` : DATE.format(date);
 }
 
-const action = 'flex items-center gap-2 w-full px-2 py-1.5 text-sm text-gray-700 rounded hover:bg-gray-100';
+const action = 'flex items-center gap-2 w-full px-2 py-1.5 text-sm text-ink-soft rounded hover:bg-sunken';
 
 export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
   const { documents, activeId } = props;
@@ -55,10 +55,10 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
   };
 
   return (
-    <aside aria-label="Documents" className="w-64 flex-shrink-0 h-full flex flex-col bg-white border-r border-gray-200">
+    <aside aria-label="Documents" className="w-64 flex-shrink-0 h-full flex flex-col bg-surface border-r border-line">
       <div className="flex items-center justify-between px-3 py-2">
-        <h2 className="text-sm font-semibold text-gray-900">Documents</h2>
-        <button onClick={props.onClose} className="p-1 rounded text-gray-500 hover:bg-gray-100" title="Close document list">
+        <h2 className="text-sm font-semibold text-ink">Documents</h2>
+        <button onClick={props.onClose} className="p-1 rounded text-subtle hover:bg-sunken" title="Close document list">
           <X size={16} />
         </button>
       </div>
@@ -67,8 +67,8 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
         <button onClick={props.onOpenFile} className={action}><FolderOpen size={16} /> Open file</button>
         <button onClick={props.onOpenExample} className={action}><BookOpen size={16} /> Open example</button>
       </div>
-      <label className="mx-3 my-2 flex items-center gap-2 px-2 py-1 border border-gray-200 rounded focus-within:border-blue-400">
-        <Search size={14} className="text-gray-500" />
+      <label className="mx-3 my-2 flex items-center gap-2 px-2 py-1 border border-line rounded focus-within:border-accent-line">
+        <Search size={14} className="text-subtle" />
         <input
           type="search"
           aria-label="Search documents"
@@ -83,7 +83,7 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
         {shown.map((doc) => (
           <li
             key={doc.id}
-            className={clsx('group flex items-center rounded', doc.id === activeId ? 'bg-blue-50' : 'hover:bg-gray-50')}
+            className={clsx('group flex items-center rounded', doc.id === activeId ? 'bg-accent-soft' : 'hover:bg-canvas')}
           >
             {renaming?.id === doc.id ? (
               <input
@@ -100,7 +100,7 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
                   e.preventDefault();
                   finishRename(e.key === 'Enter');
                 }}
-                className="flex-1 min-w-0 m-1 px-2 py-1 text-sm border border-blue-400 rounded focus:outline-none"
+                className="flex-1 min-w-0 m-1 px-2 py-1 text-sm border border-accent-line rounded focus:outline-none"
               />
             ) : (
               <button
@@ -108,13 +108,13 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
                 aria-current={doc.id === activeId ? 'true' : undefined}
                 className="flex-1 min-w-0 text-left px-2 py-1.5"
               >
-                <span className="block truncate text-sm font-medium text-gray-800">{doc.title}</span>
-                <span className="block text-xs text-gray-600">{changedAt(doc.updatedAt)}</span>
+                <span className="block truncate text-sm font-medium text-ink">{doc.title}</span>
+                <span className="block text-xs text-muted">{changedAt(doc.updatedAt)}</span>
               </button>
             )}
             <button
               onClick={(e) => setMenu({ id: doc.id, button: e.currentTarget })}
-              className="p-1.5 mr-1 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+              className="p-1.5 mr-1 rounded text-subtle hover:text-ink-soft hover:bg-sunken"
               aria-label={`Actions for ${doc.title}`}
               aria-haspopup="menu"
               title="Actions"
@@ -123,10 +123,10 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-sm text-gray-500">No document matches.</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-sm text-subtle">No document matches.</li>}
       </ul>
 
-      <div className="border-t border-gray-200 p-2 space-y-0.5">
+      <div className="border-t border-line p-2 space-y-0.5">
         <button onClick={props.onDownloadAll} className={action}><Archive size={16} /> Download all</button>
         <button onClick={() => backupInput.current?.click()} className={action}><ArchiveRestore size={16} /> Restore backup</button>
         <input
@@ -152,7 +152,7 @@ export const DocumentPanel: React.FC<DocumentPanelProps> = (props) => {
             <MenuItem icon={<Download size={14} />} onClick={() => choose(() => props.onDownload(menuDoc.id, false))}>Download without images</MenuItem>
           )}
           <MenuSeparator />
-          <MenuItem icon={<Trash2 size={14} />} className="!text-red-600" onClick={() => choose(() => props.onDelete(menuDoc.id))}>Delete</MenuItem>
+          <MenuItem icon={<Trash2 size={14} />} className="!text-danger-ink" onClick={() => choose(() => props.onDelete(menuDoc.id))}>Delete</MenuItem>
         </Menu>
       )}
     </aside>

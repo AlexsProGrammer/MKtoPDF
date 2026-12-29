@@ -6,6 +6,7 @@ import CodeMirror from '@uiw/react-codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import { editorDarkTheme } from '../lib/editorDarkTheme';
 import { activeFormats } from '../lib/editorCommands';
 import { SHORTCUTS } from '../lib/shortcuts';
 
@@ -38,13 +39,14 @@ const LEAVE_KEYS = EditorView.domEventObservers({
   },
 });
 
-export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange, onImageFiles, onCursorChange }) => {
+export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorMount, wordWrap, onFormatsChange, onImageFiles, onCursorChange, dark }) => {
   // In a ref, so that a new function does not reconfigure the editor.
   const imageFiles = useRef(onImageFiles);
   imageFiles.current = onImageFiles;
   const extensions = useMemo(() => [
     markdown(),
-    EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
+    // The index tells that the scroll area around it can be reached with the keyboard.
+    EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor', tabindex: '0' }),
     SHORTCUT_KEYS,
     LEAVE_KEYS,
     EditorView.domEventHandlers({
@@ -79,7 +81,7 @@ export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorM
   ], [wordWrap, onFormatsChange, onCursorChange]);
 
   return (
-    <div className="w-full h-full flex flex-col bg-white">
+    <div className="w-full h-full flex flex-col bg-surface">
       {/* CodeMirror Instance */}
       <div className="flex-1 overflow-hidden relative">
         <CodeMirror
@@ -94,7 +96,7 @@ export const EditorPane: React.FC<EditorProps> = ({ content, onChange, onEditorM
               onEditorMount(view);
             }
           }}
-          theme="light"
+          theme={dark ? editorDarkTheme : 'light'}
           basicSetup={BASIC_SETUP}
         />
       </div>

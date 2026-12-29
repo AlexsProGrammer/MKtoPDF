@@ -36,7 +36,7 @@ export const DocumentTitle: React.FC<{ title: string; onRename: (title: string) 
           e.preventDefault();
           finish(e.key === 'Enter', true);
         }}
-        className="flex-1 min-w-0 px-2 py-1 text-sm font-medium border border-blue-400 rounded focus:outline-none focus:ring-2 focus:ring-blue-100"
+        className="flex-1 min-w-0 px-2 py-1 text-sm font-medium border border-accent-line rounded focus:outline-none focus:ring-2 focus:ring-blue-100"
       />
     );
   }
@@ -44,11 +44,11 @@ export const DocumentTitle: React.FC<{ title: string; onRename: (title: string) 
     <button
       ref={button}
       onClick={() => setValue(title)}
-      className="group flex items-center gap-2 hover:bg-gray-100 px-2 py-1 rounded transition-colors truncate min-w-0"
+      className="group flex items-center gap-2 hover:bg-sunken px-2 py-1 rounded transition-colors truncate min-w-0"
       title="Click to rename"
     >
-      <span className="text-sm font-medium text-gray-700 truncate">{title}</span>
-      <Edit2 size={12} className="text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+      <span className="text-sm font-medium text-ink-soft truncate">{title}</span>
+      <Edit2 size={12} className="text-subtle opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
     </button>
   );
 };

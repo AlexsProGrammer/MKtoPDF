@@ -23,6 +23,11 @@ export default tseslint.config(
     },
   },
   {
+    // Runs in the page as it is, without a build.
+    files: ['public/*.js'],
+    languageOptions: { sourceType: 'script', globals: { document: 'readonly', localStorage: 'readonly', matchMedia: 'readonly' } },
+  },
+  {
     // Paged.js has no types.
     files: ['types/pagedjs.d.ts', 'lib/pagedTable*Handler.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

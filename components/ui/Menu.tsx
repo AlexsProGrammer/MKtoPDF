@@ -80,7 +80,7 @@ export const Menu: React.FC<MenuProps> = ({ button, label, role = 'menu', onClos
       role={role}
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="fixed bg-white border border-gray-200 rounded-lg shadow-xl z-[9999] py-1 overflow-y-auto min-w-[160px]"
+      className="fixed text-ink bg-surface border border-line rounded-lg shadow-xl z-[9999] py-1 overflow-y-auto min-w-[160px]"
     >
       {children}
     </div>,
@@ -101,8 +101,8 @@ export const MenuItem: React.FC<MenuItemProps> = ({ icon, checked, className, ch
     aria-checked={checked}
     tabIndex={-1}
     className={clsx(
-      'flex items-center gap-2 w-full text-left px-3 py-1.5 text-sm text-gray-700',
-      'hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:bg-blue-50 focus:text-blue-700',
+      'flex items-center gap-2 w-full text-left px-3 py-1.5 text-sm text-ink-soft',
+      'hover:bg-accent-soft hover:text-accent-ink focus:outline-none focus:bg-accent-soft focus:text-accent-ink',
       className,
     )}
     {...props}
@@ -113,4 +113,4 @@ export const MenuItem: React.FC<MenuItemProps> = ({ icon, checked, className, ch
   </button>
 );
 
-export const MenuSeparator: React.FC = () => <div role="separator" className="mx-2 my-1 border-t border-gray-200" />;
+export const MenuSeparator: React.FC = () => <div role="separator" className="mx-2 my-1 border-t border-line" />;

@@ -56,7 +56,8 @@ const PageFrame: React.FC<{
     tabIndex={-1}
     onLoad={(e) => onLayout(readLayout(e.currentTarget))}
     className={clsx('pointer-events-none absolute left-0 top-0 origin-top-left border-0', className)}
-    style={{ width, height: layout.height, transform: `scale(${scale})` }}
+    // Its own scheme, or the browser paints it white behind the pages in dark mode.
+    style={{ width, height: layout.height, transform: `scale(${scale})`, colorScheme: 'light' }}
   />
 );
 
@@ -87,7 +88,7 @@ const Thumbnails: React.FC<{
   };
 
   return (
-    <div ref={box} role="group" aria-label="Page thumbnails" onKeyDown={onKeyDown} className="w-[7.5rem] flex-shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-gray-200 py-1">
+    <div ref={box} role="group" aria-label="Page thumbnails" onKeyDown={onKeyDown} className="w-[7.5rem] flex-shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-line py-1">
       <div className="relative mx-auto overflow-hidden" style={{ width: THUMBNAIL_PX, height: layout.height * scale }}>
         <PageFrame html={html} title="Page thumbnails" width={width} layout={layout} scale={scale} onLayout={setLayout} />
         {layout.tops.map((top, i) => (
@@ -128,14 +129,14 @@ const PageField: React.FC<{ page: number; count: number; onJump: (index: number)
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') jump(); }}
         onBlur={() => { if (text !== String(page)) jump(); }}
-        className="w-12 rounded border border-gray-200 bg-white px-1 py-1 text-center"
+        className="w-12 rounded border border-line bg-surface px-1 py-1 text-center"
       />
       of {count}
     </label>
   );
 };
 
-const iconButton = 'flex items-center justify-center rounded p-1 hover:bg-gray-100 disabled:opacity-40';
+const iconButton = 'flex items-center justify-center rounded p-1 hover:bg-sunken disabled:opacity-40';
 
 /**
  * Shows finished pages, scaled to the window or to the chosen size. Scaling after the pages
@@ -253,7 +254,7 @@ export const ScaledPages: React.FC<ScaledPagesProps> = ({ html, paper, dimmed })
 
   return (
     <div ref={root} className="flex h-full flex-col">
-      <div role="group" aria-label="View of the pages" className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-gray-200 bg-white px-3 py-1 text-xs text-gray-600">
+      <div role="group" aria-label="View of the pages" className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line bg-surface px-3 py-1 text-xs text-muted">
         <div className="flex items-center gap-1">
           <button type="button" className={iconButton} onClick={() => jump(page - 1)} disabled={page <= 0} aria-label="Previous page" title="Previous page (Page Up)"><ChevronLeft size={16} /></button>
           {count > 0 && <PageField page={page + 1} count={count} onJump={jump} />}
@@ -265,7 +266,7 @@ export const ScaledPages: React.FC<ScaledPagesProps> = ({ html, paper, dimmed })
             aria-label="Zoom"
             value={String(zoom)}
             onChange={(e) => setZoom(Number(e.target.value) || (e.target.value as Zoom))}
-            className="rounded border border-gray-200 bg-white px-1"
+            className="rounded border border-line bg-surface px-1"
           >
             <option value="auto">Automatic</option>
             <option value="width">Fit width</option>
@@ -280,7 +281,7 @@ export const ScaledPages: React.FC<ScaledPagesProps> = ({ html, paper, dimmed })
       <div className="flex min-h-0 flex-1">
         {isWide && count > 1 && <Thumbnails html={html} width={width} pageHeight={pageHeight} current={page} onSelect={jump} />}
         {/* The pages are scrolled here and not in the frame, so that the keyboard stays in the window. */}
-        <div ref={box} onScroll={onScroll} tabIndex={0} role="group" aria-label="Pages" className="h-full min-w-0 flex-1 overflow-auto overscroll-contain bg-[#e9eaee]" style={{ touchAction: 'pan-x pan-y' }}>
+        <div ref={box} onScroll={onScroll} tabIndex={0} role="group" aria-label="Pages" className="h-full min-w-0 flex-1 overflow-auto overscroll-contain bg-desk" style={{ touchAction: 'pan-x pan-y' }}>
           <div className="relative mx-auto overflow-hidden" style={{ width: width * scale, height: layout.height * scale }}>
             <PageFrame
               html={html}

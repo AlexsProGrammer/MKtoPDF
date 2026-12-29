@@ -119,7 +119,7 @@ export const PreviewPane = forwardRef<HTMLDivElement, PreviewPaneProps>(({
       // So that it can be scrolled with the keyboard.
       tabIndex={0}
       className={clsx(
-        "h-full overflow-y-auto p-2 md:p-8 bg-gray-50",
+        "h-full overflow-y-auto p-2 md:p-8 bg-canvas",
         "prose-preview-container"
       )}
     >

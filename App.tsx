@@ -18,11 +18,13 @@ import { useImages } from './hooks/useImages';
 import { useStyleSettings } from './hooks/useStyleSettings';
 import { useMarkdownPreview } from './hooks/useMarkdownPreview';
 import { SaveStatus } from './components/SaveStatus';
+import { AppearanceDialog } from './components/AppearanceDialog';
+import { useTheme } from './hooks/useTheme';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { RemoteImagesBar, RemoteImagesDialog } from './components/RemoteImages';
 import { useRemoteImages } from './hooks/useRemoteImages';
 import { ViewMode } from './types';
-import { HelpCircle, Keyboard, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, FolderOpen, Download, ShieldCheck } from 'lucide-react';
+import { HelpCircle, Keyboard, Palette, Link as LinkIcon, Unlink, FileText, Ruler, PanelLeft, SunMoon, FolderOpen, Download, ShieldCheck } from 'lucide-react';
 import { Header, type HeaderAction } from './components/Header';
 import { Dialog } from './components/ui/Dialog';
 import { matches, PHONE, useMediaQuery } from './hooks/useMediaQuery';
@@ -103,6 +105,8 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
   const [cursor] = useState(createCursorStore);
   // A new editor starts at the top.
   useEffect(() => cursor.set({ line: 1, column: 1, from: 0, to: 0 }), [cursor, editorKey]);
+  const appearance = useTheme();
+  const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   
@@ -347,8 +351,9 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
     { label: 'Open file', title: tooltip('Open file', 'open'), icon: FolderOpen, onClick: openFileDialog },
     { label: 'Save file', title: tooltip('Save file', 'save'), icon: Download, onClick: () => void save(documents.activeId) },
     { label: 'Remote images', icon: ShieldCheck, onClick: () => setIsPrivacyOpen(true) },
-    { label: 'Keyboard shortcuts', icon: Keyboard, onClick: () => setIsShortcutsOpen(true) },
-    { label: 'Print help', icon: HelpCircle, onClick: () => setIsPrintHelpOpen(true) },
+    { label: 'Appearance', icon: SunMoon, onClick: () => setIsAppearanceOpen(true), rare: true },
+    { label: 'Keyboard shortcuts', icon: Keyboard, onClick: () => setIsShortcutsOpen(true), rare: true },
+    { label: 'Print help', icon: HelpCircle, onClick: () => setIsPrintHelpOpen(true), rare: true },
   ];
 
   const documentPanel = (
@@ -370,8 +375,8 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
   );
 
   return (
-      <div className="h-dvh w-full flex flex-col bg-gray-50 text-gray-900 font-sans overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        <Toaster position="bottom-right" richColors />
+      <div className="h-dvh w-full flex flex-col bg-canvas text-ink font-sans overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        <Toaster position="bottom-right" richColors theme={appearance.isDark ? 'dark' : 'light'} />
         
         {/* Modals */}
         {StylesModal && <StylesModal
@@ -429,7 +434,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
         />
         {isDraggingFiles && (
           <div className="fixed inset-0 z-[130] pointer-events-none p-4">
-            <div className="h-full flex items-center justify-center rounded-2xl border-4 border-dashed border-blue-500 bg-blue-50/80 text-lg font-semibold text-blue-700">
+            <div className="h-full flex items-center justify-center rounded-2xl border-4 border-dashed border-blue-500 bg-accent-soft/80 text-lg font-semibold text-accent-ink">
               Drop Markdown files to open them, or images to insert them
             </div>
           </div>
@@ -452,6 +457,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
           />
         )}
         {isPrintHelpOpen && <PrintHelpDialog pageSize={styleSettings.pageSize} onClose={() => setIsPrintHelpOpen(false)} />}
+        {isAppearanceOpen && <AppearanceDialog {...appearance} onClose={() => setIsAppearanceOpen(false)} />}
         {isShortcutsOpen && <ShortcutsDialog onClose={() => setIsShortcutsOpen(false)} />}
         {isPrivacyOpen && (
           <RemoteImagesDialog
@@ -504,7 +510,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
 
           {/* Editor Pane Container */}
           <div className={clsx(
-            "h-full border-r border-gray-200 bg-white flex flex-col transition-all duration-300 ease-in-out",
+            "h-full border-r border-line bg-surface flex flex-col transition-all duration-300 ease-in-out",
             viewMode === 'preview' ? "hidden" : "block",
             viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
           )}>
@@ -526,6 +532,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
               <EditorPane
                 key={editorKey}
                 content={markdownInput}
+                dark={appearance.isDark}
                 onChange={setContent}
                 onImageFiles={uploadAndInsert}
                 onEditorMount={setEditorView}
@@ -539,7 +546,7 @@ const App: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
 
           {/* Preview Pane Container */}
           <section aria-label="Preview" className={clsx(
-            "h-full bg-gray-50 transition-all duration-300 ease-in-out",
+            "h-full bg-canvas transition-all duration-300 ease-in-out",
             viewMode === 'editor' ? "hidden" : "block",
             viewMode === 'split' ? "w-1/2 min-w-0" : "w-full min-w-0"
           )}>

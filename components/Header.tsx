@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { MoreVertical, Printer, type LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
-import { NARROW, PHONE, useMediaQuery } from '../hooks/useMediaQuery';
+import { NARROW, NOT_WIDE, PHONE, useMediaQuery } from '../hooks/useMediaQuery';
 import { preloadPrint } from '../lib/lazyModules';
 import type { ViewMode } from '../types';
 import { Menu, MenuItem } from './ui/Menu';
@@ -19,6 +19,8 @@ export interface HeaderAction {
   onPointerEnter?: () => void;
   /** Stays a button on medium screens. */
   main?: boolean;
+  /** In the menu unless the window is very wide. */
+  rare?: boolean;
   /** Shown beside the title instead of on the right. */
   start?: boolean;
 }
@@ -43,7 +45,7 @@ const ActionButton: React.FC<{ action: HeaderAction }> = ({ action: { label, tit
     aria-pressed={pressed}
     className={clsx(
       'flex flex-shrink-0 items-center justify-center p-1.5 rounded transition-colors',
-      pressed ? 'text-blue-600 bg-blue-50' : 'text-gray-500 hover:text-indigo-600 hover:bg-indigo-50',
+      pressed ? 'text-accent-ink bg-accent-soft' : 'text-subtle hover:text-accent-ink hover:bg-accent-soft',
     )}
   >
     <Icon size={16} />
@@ -53,24 +55,25 @@ const ActionButton: React.FC<{ action: HeaderAction }> = ({ action: { label, tit
 export const Header: React.FC<HeaderProps> = ({ actions, title, status, view, onViewChange, onExport, isExporting }) => {
   const isPhone = useMediaQuery(PHONE);
   const isNarrow = useMediaQuery(NARROW);
+  const isNotWide = useMediaQuery(NOT_WIDE);
   const [menuButton, setMenuButton] = useState<HTMLButtonElement | null>(null);
   const closeMenu = useCallback(() => setMenuButton(null), []);
 
-  const asButtons = actions.filter((action) => !isNarrow || (!isPhone && action.main));
+  const asButtons = actions.filter((action) => (isNarrow ? !isPhone && action.main : !(isNotWide && action.rare)));
   const inMenu = actions.filter((action) => !asButtons.includes(action));
   const views: ViewMode[] = isPhone ? ['editor', 'preview'] : ['editor', 'split', 'preview'];
   const viewName = (mode: ViewMode) => (isPhone && mode === 'editor' ? 'Edit' : mode);
 
   return (
-    <header className="h-14 bg-white border-b border-gray-200 flex items-center gap-2 px-2 md:px-4 shadow-sm z-10 flex-shrink-0">
+    <header className="h-14 bg-surface border-b border-line flex items-center gap-2 px-2 md:px-4 shadow-sm z-10 flex-shrink-0">
       <div className="flex flex-1 min-w-0 items-center gap-2">
         {/* Below this width the title needs the room. */}
         <div className="hidden xl:flex items-center gap-2 flex-shrink-0">
-          <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600">
+          <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-300">
             MKtoPDF
           </span>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">v0.9.3</span>
-          <div className="h-6 w-px bg-gray-300 mx-1"></div>
+          <span className="text-xs px-2 py-0.5 rounded-full bg-accent-wash text-accent-ink">v0.9.3</span>
+          <div className="h-6 w-px bg-line-strong mx-1"></div>
         </div>
         {asButtons.filter((action) => action.start).map((action) => <ActionButton key={action.label} action={action} />)}
         {title}
@@ -81,16 +84,16 @@ export const Header: React.FC<HeaderProps> = ({ actions, title, status, view, on
         tabs={views.map((mode) => ({ id: mode, content: viewName(mode) }))}
         selected={view}
         onSelect={onViewChange}
-        className="flex flex-shrink-0 bg-gray-100 p-1 rounded-lg"
+        className="flex flex-shrink-0 bg-sunken p-1 rounded-lg"
         tabClassName={(selected) => clsx(
           'px-2 md:px-3 py-1 text-sm rounded-md transition-all capitalize',
-          selected ? 'bg-white shadow-sm text-blue-700 font-medium' : 'text-gray-600 hover:text-gray-900',
+          selected ? 'bg-surface shadow-sm text-accent-ink font-medium' : 'text-muted hover:text-ink',
         )}
       />
 
       <div className="flex items-center gap-1 justify-end lg:flex-1">
         {status}
-        <div className="hidden lg:block h-4 w-px bg-gray-300 mx-1"></div>
+        <div className="hidden lg:block h-4 w-px bg-line-strong mx-1"></div>
         {asButtons.filter((action) => !action.start).map((action) => <ActionButton key={action.label} action={action} />)}
         {inMenu.length > 0 && (
           <button
@@ -100,7 +103,7 @@ export const Header: React.FC<HeaderProps> = ({ actions, title, status, view, on
             aria-haspopup="menu"
             aria-expanded={!!menuButton}
             onClick={(e) => setMenuButton(menuButton ? null : e.currentTarget)}
-            className="flex flex-shrink-0 items-center justify-center p-1.5 rounded text-gray-600 hover:bg-gray-100"
+            className="flex flex-shrink-0 items-center justify-center p-1.5 rounded text-muted hover:bg-sunken"
           >
             <MoreVertical size={18} />
           </button>

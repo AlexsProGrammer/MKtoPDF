@@ -116,46 +116,46 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose} allowsExport className="z-[100] items-center justify-center backdrop-blur-sm">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-gray-100 pb-[env(safe-area-inset-bottom)] md:h-[95dvh] md:max-w-6xl md:rounded-2xl md:border md:border-gray-200 md:shadow-2xl">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-sunken pb-[env(safe-area-inset-bottom)] md:h-[95dvh] md:max-w-6xl md:rounded-2xl md:border md:border-line md:shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-3 py-3 md:px-6 md:py-4 border-b border-gray-200 bg-white shadow-sm z-10">
+        <div className="flex items-center justify-between gap-2 px-3 py-3 md:px-6 md:py-4 border-b border-line bg-surface shadow-sm z-10">
           <div className="flex min-w-0 items-center gap-4">
             <div className="hidden md:flex w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 items-center justify-center shadow-md">
               <FileText size={20} className="text-white" />
             </div>
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate text-base md:text-xl font-bold text-gray-900">Page Preview</h2>
+              <h2 id={titleId} className="truncate text-base md:text-xl font-bold text-ink">Page Preview</h2>
               <div className="flex items-center gap-2 mt-0.5 whitespace-nowrap overflow-hidden">
-                <span className="hidden md:inline text-xs font-medium px-2 py-0.5 bg-gray-100 rounded text-gray-600">{styleSettings.pageSize}</span>
+                <span className="hidden md:inline text-xs font-medium px-2 py-0.5 bg-sunken rounded text-muted">{styleSettings.pageSize}</span>
                 {!!rendered?.pageCount && (
-                  <span className="text-xs text-gray-500">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}</span>
+                  <span className="text-xs text-subtle">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}</span>
                 )}
-                <span aria-hidden="true" className="text-xs text-gray-500">•</span>
-                <span role="status" className="truncate text-xs text-gray-500">{status}</span>
+                <span aria-hidden="true" className="text-xs text-subtle">•</span>
+                <span role="status" className="truncate text-xs text-subtle">{status}</span>
               </div>
             </div>
           </div>
 
           <div className="flex flex-shrink-0 items-center gap-1 md:gap-3">
             {/* Orientation Toggle */}
-            <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
+            <div className="flex bg-sunken p-1 rounded-lg border border-line">
               {(['portrait', 'landscape'] as const).map((value) => (
                 <button
                   key={value}
                   onClick={() => onOrientationChange(value)}
                   aria-pressed={orientation === value}
-                  className={`px-2 md:px-3 py-1.5 text-xs font-medium rounded-md transition-all capitalize ${orientation === value ? 'bg-white shadow text-blue-600' : 'text-gray-600 hover:text-gray-900'}`}
+                  className={`px-2 md:px-3 py-1.5 text-xs font-medium rounded-md transition-all capitalize ${orientation === value ? 'bg-surface shadow text-accent-ink' : 'text-muted hover:text-ink'}`}
                 >
                   {value}
                 </button>
               ))}
             </div>
 
-            <div className="hidden md:block h-8 w-px bg-gray-200 mx-2"></div>
+            <div className="hidden md:block h-8 w-px bg-line mx-2"></div>
 
             <button
               onClick={onClose}
-              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+              className="p-2 text-subtle hover:text-ink-soft hover:bg-sunken rounded-lg transition-colors"
               title="Close Preview"
               aria-label="Close Preview"
             >
@@ -166,27 +166,27 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
         {/* Messages */}
         {!isRendering && rendered!.incomplete && (
-          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
             Some content may not fit on the page. Please check the pages before exporting.
           </div>
         )}
         {!isRendering && rendered!.tinyDiagrams && (
-          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
             {TINY_DIAGRAM_MESSAGE}
           </div>
         )}
         {!isRendering && rendered!.brokenDiagrams > 0 && (
-          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
             {brokenDiagramsTitle(rendered!.brokenDiagrams)}. The pages show the diagram text instead.
           </div>
         )}
         {missing.length > 0 && (
-          <div role="alert" className="mt-4 mx-auto max-w-xl max-h-32 overflow-auto rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+          <div role="alert" className="mt-4 mx-auto max-w-xl max-h-32 overflow-auto rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
             {missing.length === 1 ? '1 image is missing' : `${missing.length} images are missing`}: {missing.join(', ')}
           </div>
         )}
         {failed && (
-          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-4">
+          <div role="alert" className="mt-4 mx-auto max-w-xl rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink flex items-center justify-between gap-4">
             <span>The preview could not be rendered.</span>
             <button onClick={() => setRetryCount((n) => n + 1)} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700">
               Retry
@@ -195,28 +195,28 @@ export const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
         )}
 
         {/* Content Area */}
-        <div className="flex-1 relative min-h-0 bg-gray-200/50">
+        <div className="flex-1 relative min-h-0 bg-line/50">
           {rendered?.frame && <ScaledPages html={rendered.frame} paper={paperDimensions(rendered.pageSize, rendered.orientation)} dimmed={isRendering} />}
           {isRendering && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="flex flex-col items-center gap-4 rounded-xl bg-white/90 px-6 py-4 shadow">
+              <div className="flex flex-col items-center gap-4 rounded-xl bg-surface/90 px-6 py-4 shadow">
                 <div className="w-10 h-10 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                <span className="text-sm font-medium text-gray-600 animate-pulse">Calculating Pagination...</span>
+                <span className="text-sm font-medium text-muted animate-pulse">Calculating Pagination...</span>
               </div>
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-3 py-3 md:px-6 md:py-4 border-t border-gray-200 bg-white flex justify-end md:justify-between items-center z-10">
-          <span className="hidden md:flex text-xs text-gray-500 items-center gap-1.5">
+        <div className="px-3 py-3 md:px-6 md:py-4 border-t border-line bg-surface flex justify-end md:justify-between items-center z-10">
+          <span className="hidden md:flex text-xs text-subtle items-center gap-1.5">
             <div className="w-1.5 h-1.5 rounded-full bg-green-500"></div>
             Powered by Paged.js
           </span>
           <div className="flex gap-3">
             <button
               onClick={onClose}
-              className="px-6 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 border border-gray-200 rounded-xl transition-all hover:shadow-sm"
+              className="px-6 py-2.5 text-sm font-medium text-muted hover:bg-canvas border border-line rounded-xl transition-all hover:shadow-sm"
             >
               Close
             </button>

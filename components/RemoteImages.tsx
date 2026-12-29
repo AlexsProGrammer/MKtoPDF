@@ -3,7 +3,7 @@ import type { RemoteImages } from '../hooks/useRemoteImages';
 import { MessageDialog, primary, secondary } from './ui/Dialog';
 
 export const RemoteImagesBar: React.FC<{ onLoad: () => void; onAlwaysLoad: () => void }> = ({ onLoad, onAlwaysLoad }) => (
-  <div role="region" aria-label="Images from other websites" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+  <div role="region" aria-label="Images from other websites" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-warn-line bg-warn-soft px-3 py-2 text-sm text-warn-ink">
     <p className="min-w-0 flex-1 basis-64">
       This document contains images from other websites. Loading them tells those sites your internet address.
     </p>
@@ -39,7 +39,7 @@ export const RemoteImagesDialog: React.FC<DialogProps> = ({ choice, onChange, on
           <input type="radio" name="remote-images" className="mt-1" checked={choice === value} onChange={() => onChange(value)} />
           <span>
             <span className="block font-medium">{label}</span>
-            <span className="block text-gray-500">{description}</span>
+            <span className="block text-subtle">{description}</span>
           </span>
         </label>
       ))}

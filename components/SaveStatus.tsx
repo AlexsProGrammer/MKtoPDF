@@ -36,17 +36,17 @@ export const SaveStatus: React.FC<SaveStatusProps> = ({ saveFailed, isProcessing
   return (
     <div className="flex items-center gap-2 text-xs whitespace-nowrap">
       {/* Not announced: it appears on every change. */}
-      {isProcessing && <span aria-hidden="true" className="hidden lg:inline text-gray-500 animate-pulse">Updating preview...</span>}
+      {isProcessing && <span aria-hidden="true" className="hidden lg:inline text-subtle animate-pulse">Updating preview...</span>}
       <span role="status">
         {previewFailed && !isProcessing && (
-          <span className="flex items-center px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800" title="Preview not updated">
+          <span className="flex items-center px-1.5 py-0.5 rounded bg-warn-soft text-warn-ink" title="Preview not updated">
             <AlertTriangle size={12} className="lg:hidden" />
             <span className="sr-only lg:not-sr-only">Preview not updated</span>
           </span>
         )}
       </span>
       {saveFailed ? (
-        <div role="alert" className="flex items-center gap-2 px-1 md:px-2 py-1 rounded bg-red-50 text-red-700 font-medium">
+        <div role="alert" className="flex items-center gap-2 px-1 md:px-2 py-1 rounded bg-danger-soft text-danger-ink font-medium">
           <span className="sr-only md:not-sr-only">Not saved</span>
           <button
             onClick={() => downloadMarkdown(markdown, title)}
@@ -56,7 +56,7 @@ export const SaveStatus: React.FC<SaveStatusProps> = ({ saveFailed, isProcessing
           </button>
         </div>
       ) : (
-        <span className="flex items-center gap-1 text-green-700" title="Saved">
+        <span className="flex items-center gap-1 text-ok-ink" title="Saved">
           <Save size={12} /> <span className="sr-only lg:not-sr-only">Saved</span>
         </span>
       )}
